@@ -1,0 +1,102 @@
+import * as React from "react";
+import {
+  CreditCard,
+  Home,
+  SquareTerminal,
+  UserCog,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarHeader,
+  SidebarRail,
+} from "@/components/ui/sidebar";
+import { ToletBrand } from "@/components/shared/ToletBrand";
+import { cn } from "@/lib/utils";
+import { selectUser } from "@/redux/api/authSlice";
+import { useSelector } from "react-redux";
+import { NavMain } from "./nav-main";
+import { NavUser } from "./nav-user";
+
+type NavItem = {
+  title: string;
+  url: string;
+  icon?: LucideIcon;
+  roles?: string[];
+};
+
+const NAV: NavItem[] = [
+  {
+    title: "Dashboard",
+    url: "/dashboard",
+    icon: SquareTerminal,
+    roles: ["admin", "superadmin", "manager"],
+  },
+  {
+    title: "Admins",
+    url: "/dashboard/admins",
+    icon: UserCog,
+    roles: ["admin", "superadmin"],
+  },
+  {
+    title: "Users",
+    url: "/dashboard/users",
+    icon: Users,
+    roles: ["admin", "superadmin", "manager"],
+  },
+  {
+    title: "Payments",
+    url: "/dashboard/payments",
+    icon: CreditCard,
+    roles: ["admin", "superadmin", "manager"],
+  },
+  {
+    title: "Properties",
+    url: "/dashboard/properties",
+    icon: Home,
+    roles: ["admin", "superadmin", "manager"],
+  },
+];
+
+export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
+  const userData = useSelector(selectUser);
+  const userName = userData?.admin?.name ?? "Admin";
+  const userEmail = userData?.admin?.email ?? "";
+  const role = userData?.admin?.role ?? "";
+
+  const userInfo = React.useMemo(
+    () => ({
+      name: userName,
+      email: userEmail,
+      avatar: "/avatar-1.jpg",
+      role,
+    }),
+    [userName, userEmail, role],
+  );
+
+  return (
+    <Sidebar collapsible="offcanvas" {...props}>
+      <SidebarHeader className="bg-primary-950/50">
+        <div className={cn("flex items-start justify-start")}>
+          <div className={cn("border-b p-3 h-16 w-full")}>
+            <ToletBrand variant="light" height={28} showSubtitle={false} />
+          </div>
+        </div>
+      </SidebarHeader>
+
+      <SidebarContent className="bg-primary-950/50">
+        <NavMain items={NAV} role={role} />
+      </SidebarContent>
+
+      <SidebarFooter className="bg-primary-950/50">
+        <NavUser user={userInfo} />
+      </SidebarFooter>
+
+      <SidebarRail />
+    </Sidebar>
+  );
+}
