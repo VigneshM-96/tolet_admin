@@ -27,6 +27,10 @@ function getErrorMessage(err: unknown): string {
     if (typeof err === "object" && err !== null && "status" in err) {
         const anyErr = err as RTKBaseQueryError;
 
+        if (anyErr.status === "FETCH_ERROR") {
+            return "Cannot reach the server. Make sure the backend is running on port 7088.";
+        }
+
         if (typeof anyErr.status === "number") {
             const data = (anyErr as { data?: ApiErrorPayload }).data;
             return data?.message || `Request failed (${anyErr.status})`;

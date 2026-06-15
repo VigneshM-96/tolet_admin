@@ -45,6 +45,40 @@ type AdminProfileResponse = {
   data: Record<string, unknown>;
 };
 
+export type PropertyStatus = "pending" | "approved" | "rejected" | "hold";
+
+export interface Property {
+  _id: string;
+  status: PropertyStatus;
+  propertyType?: string | null;
+  city?: string | null;
+  locality?: string | null;
+  state?: string | null;
+  title: string;
+  price?: number | null;
+  apartmentType?: string | null;
+  bedRoomCount?: number | null;
+  createdAt?: string | null;
+  owner?: {
+    _id: string;
+    name?: string | null;
+    phone?: string | null;
+    role?: string | null;
+  } | null;
+}
+
+export interface PropertyListParams {
+  status?: PropertyStatus;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface UpdatePropertyStatusPayload {
+  status: PropertyStatus;
+  comments?: string;
+}
+
 export const api = createApi({
   reducerPath: "api",
   baseQuery: baseQueryWithLogout,
@@ -64,10 +98,11 @@ export const api = createApi({
     "Visitors",
     "Locations",
     "Unsubscribers",
+    "Properties",
   ],
   endpoints: (builder) => ({
     checkTokenExpiry: builder.query<IResponse<ILoginData>, void>({
-      query: () => ({ url: "/profile" }),
+      query: () => ({ url: "/admin/auth/profile" }),
       transformResponse: (response: AdminProfileResponse): IResponse<ILoginData> => ({
         success: response.success,
         message: response.message,
@@ -78,9 +113,74 @@ export const api = createApi({
         },
       }),
     }),
+
+    getProperties: builder.query<Property[], PropertyListParams>({
+      query: ({ status, search, page = 1, limit = 20 } = {}) => {
+        const queryParams = new URLSearchParams();
+        if (status) queryParams.set("status", status);
+        if (search) queryParams.set("search", search);
+        queryParams.set("page", String(page));
+        queryParams.set("limit", String(limit));
+        const qs = queryParams.toString();
+        return `/admin/property${qs ? `?${qs}` : ""}`;
+      },
+      transformResponse: (response: { success: boolean; data: Property[] }) => response.data,
+      providesTags: ["Properties"],
+    }),
+
+    getPropertyById: builder.query<Property, string>({
+      query: (id) => `/admin/property/${id}`,
+      transformResponse: (response: { success: boolean; data: Property }) => response.data,
+      providesTags: (_result, _error, id) => [{ type: "Properties", id }],
+    }),
+
+    updatePropertyStatus: builder.mutation<Property, { id: string } & UpdatePropertyStatusPayload>({
+      query: ({ id, status, comments }) => ({
+        url: `/admin/property/${id}`,
+        method: "PUT",
+        body: { status, comments },
+      }),
+      transformResponse: (response: { success: boolean; data: Property }) => response.data,
+      invalidatesTags: ["Properties"],
+    }),
+
+    deleteProperty: builder.mutation<{ deleted: boolean; id: string }, string>({
+      query: (id) => ({
+        url: `/admin/property/${id}`,
+        method: "DELETE",
+      }),
+      transformResponse: (response: { success: boolean; data: { deleted: boolean; id: string } }) =>
+        response.data,
+      invalidatesTags: ["Properties"],
+    }),
+
+    bulkDeleteProperties: builder.mutation<
+      { requestedCount: number; deletedCount: number; ids: string[] },
+      { ids: string[] }
+    >({
+      query: ({ ids }) => ({
+        url: "/admin/property/bulk",
+        method: "DELETE",
+        body: { ids },
+      }),
+      transformResponse: (
+        response: {
+          success: boolean;
+          data: { requestedCount: number; deletedCount: number; ids: string[] };
+        },
+      ) => response.data,
+      invalidatesTags: ["Properties"],
+    }),
   }),
 });
 
-export const { useCheckTokenExpiryQuery } = api;
+export const {
+  useCheckTokenExpiryQuery,
+  useGetPropertiesQuery,
+  useGetPropertyByIdQuery,
+  useUpdatePropertyStatusMutation,
+  useDeletePropertyMutation,
+  useBulkDeletePropertiesMutation,
+} = api;
 
 export type { AdminLoginResponse };

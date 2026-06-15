@@ -7,7 +7,7 @@ export const userEndpoints = api.injectEndpoints({
     endpoints: (builder) => ({
         loginUser: builder.mutation<ILoginData, ILoginValue>({
             query: (body) => ({
-                url: "/login",
+                url: "/admin/auth/login",
                 method: "POST",
                 body,
             }),
