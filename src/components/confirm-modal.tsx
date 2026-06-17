@@ -26,7 +26,7 @@ type ConfirmModalProps = {
 
    onConfirm: () => Promise<void> | void;
 };
-
+//Confirm Modal Component
 export function ConfirmModal({
    open,
    onOpenChange,
