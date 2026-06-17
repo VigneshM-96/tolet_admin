@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   useGetPropertiesQuery,
+  useGetPropertyByIdQuery,
   useUpdatePropertyStatusMutation,
   useDeletePropertyMutation,
   type Property,
+  type PropertyDetail,
   type PropertyStatus,
 } from "@/redux/api/api";
 import {
@@ -22,7 +24,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, CheckCircle, XCircle, AlertCircle, Trash2, RefreshCw } from "lucide-react";
+import {
+  Loader2,
+  CheckCircle,
+  XCircle,
+  AlertCircle,
+  Trash2,
+  RefreshCw,
+  Eye,
+} from "lucide-react";
 import { toast } from "sonner";
 
 const PROPERTY_STATUSES: PropertyStatus[] = ["pending", "approved", "rejected", "hold"];
@@ -46,10 +56,102 @@ function getApiErrorMessage(error: unknown): string {
   return "Something went wrong. Please try again.";
 }
 
+function formatCurrency(value?: number | null) {
+  if (value == null) return "—";
+  return `₹${value.toLocaleString("en-IN")}`;
+}
+
+function formatDate(value?: string | null) {
+  if (!value) return "—";
+  return new Date(value).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function capitalize(value?: string | null) {
+  if (!value) return "—";
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function bhkLabel(count?: number | null) {
+  if (!count || count === 0) return "Studio";
+  if (count === 1) return "1 BHK";
+  if (count === 2) return "2 BHK";
+  if (count === 3) return "3 BHK";
+  if (count === 4) return "4 BHK";
+  return `${count}+ BHK`;
+}
+
+function buildPropertyTitle(property: PropertyDetail | Property) {
+  const kind = String(property.propertyType ?? "").toLowerCase();
+  const loc = property.locality ?? property.city ?? "";
+
+  if (kind === "residential") {
+    const bhk = bhkLabel(property.bedRoomCount);
+    const sub = property.apartmentType
+      ? ` ${property.apartmentType.charAt(0).toUpperCase()}${property.apartmentType.slice(1)}`
+      : "";
+    return `${bhk}${sub}${loc ? ` in ${loc}` : ""}`;
+  }
+
+  if (kind === "commercial") {
+    const sub = property.apartmentType
+      ? `${property.apartmentType.charAt(0).toUpperCase()}${property.apartmentType.slice(1)} Space`
+      : "Commercial Space";
+    return `${sub}${loc ? ` in ${loc}` : ""}`;
+  }
+
+  if (kind === "paid_guest") {
+    const detail = property as PropertyDetail;
+    const occ = detail.occupancy
+      ? ` — ${detail.occupancy.charAt(0).toUpperCase()}${detail.occupancy.slice(1)} Sharing`
+      : "";
+    return `PG Accommodation${occ}${loc ? ` in ${loc}` : ""}`;
+  }
+
+  return "title" in property && property.title
+    ? property.title
+    : `Property${loc ? ` in ${loc}` : ""}`;
+}
+
+function DetailRow({ label, value }: { label: string; value?: string | number | boolean | null }) {
+  if (value === undefined || value === null || value === "") return null;
+
+  const display =
+    typeof value === "boolean" ? (value ? "Yes" : "No") : String(value);
+
+  return (
+    <div className="flex flex-col gap-0.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+      <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</dt>
+      <dd className="text-sm text-gray-900 sm:max-w-[65%] sm:text-right">{display}</dd>
+    </div>
+  );
+}
+
+function DetailSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-lg border border-gray-200 bg-gray-50 p-4">
+      <h3 className="mb-3 text-sm font-semibold text-gray-900">{title}</h3>
+      <dl className="space-y-2">{children}</dl>
+    </section>
+  );
+}
+
 export default function PropertiesPage() {
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<PropertyStatus | "">("");
   const [search, setSearch] = useState("");
+  const [viewPropertyId, setViewPropertyId] = useState<string | null>(null);
+  const [viewStatus, setViewStatus] = useState<PropertyStatus>("pending");
+  const [viewComments, setViewComments] = useState("");
   const [statusModal, setStatusModal] = useState<StatusModalState>({
     isOpen: false,
     property: null,
@@ -64,8 +166,23 @@ export default function PropertiesPage() {
     limit: 20,
   });
 
+  const {
+    data: propertyDetail,
+    isLoading: detailLoading,
+    error: detailError,
+  } = useGetPropertyByIdQuery(viewPropertyId!, {
+    skip: !viewPropertyId,
+  });
+
   const [updateStatus, updateStatusState] = useUpdatePropertyStatusMutation();
   const [deleteProperty, deleteState] = useDeletePropertyMutation();
+
+  useEffect(() => {
+    if (propertyDetail) {
+      setViewStatus(propertyDetail.status ?? "pending");
+      setViewComments(propertyDetail.comments ?? "");
+    }
+  }, [propertyDetail]);
 
   const handleStatusClick = (property: Property) => {
     setStatusModal({
@@ -74,6 +191,18 @@ export default function PropertiesPage() {
       status: property.status,
       comments: "",
     });
+  };
+
+  const handleViewClick = (property: Property) => {
+    setViewPropertyId(property._id);
+    setViewStatus(property.status);
+    setViewComments("");
+  };
+
+  const closeViewModal = () => {
+    setViewPropertyId(null);
+    setViewStatus("pending");
+    setViewComments("");
   };
 
   const handleUpdateStatus = async () => {
@@ -93,12 +222,36 @@ export default function PropertiesPage() {
     }
   };
 
+  const handleViewStatusUpdate = async (status?: PropertyStatus) => {
+    if (!viewPropertyId) return;
+
+    const nextStatus = status ?? viewStatus;
+
+    try {
+      await updateStatus({
+        id: viewPropertyId,
+        status: nextStatus,
+        comments: viewComments || undefined,
+      }).unwrap();
+
+      toast.success(`Property ${nextStatus}`);
+      if (status) {
+        setViewStatus(status);
+      }
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    }
+  };
+
   const handleDelete = async (id: string) => {
     if (!confirm("Are you sure you want to delete this property?")) return;
 
     try {
       await deleteProperty(id).unwrap();
       toast.success("Property deleted");
+      if (viewPropertyId === id) {
+        closeViewModal();
+      }
     } catch (err) {
       toast.error(getApiErrorMessage(err));
     }
@@ -125,6 +278,8 @@ export default function PropertiesPage() {
     }
   };
 
+  const busy = updateStatusState.isLoading || deleteState.isLoading;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -142,7 +297,8 @@ export default function PropertiesPage() {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <input
-          type="text"
+          type="search"
+          autoComplete="off"
           placeholder="Search by city, locality, type..."
           value={search}
           onChange={(e) => {
@@ -227,15 +383,25 @@ export default function PropertiesPage() {
                         </button>
                       </td>
                       <td className="px-4 py-3">
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(property._id)}
-                          disabled={deleteState.isLoading}
-                          className="text-red-600 hover:text-red-800 disabled:opacity-50"
-                          aria-label="Delete property"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            title="View property details"
+                            onClick={() => handleViewClick(property)}
+                            className="rounded p-1.5 text-[#0b8be0] hover:bg-blue-50"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            title="Delete property"
+                            onClick={() => handleDelete(property._id)}
+                            disabled={deleteState.isLoading}
+                            className="rounded p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -256,6 +422,241 @@ export default function PropertiesPage() {
           </Button>
         </div>
       )}
+
+      <Dialog
+        open={Boolean(viewPropertyId)}
+        onOpenChange={(open) => {
+          if (!open) closeViewModal();
+        }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>Property Details</DialogTitle>
+          </DialogHeader>
+
+          {detailLoading ? (
+            <div className="flex h-48 items-center justify-center">
+              <Loader2 className="h-8 w-8 animate-spin text-[#0b8be0]" />
+            </div>
+          ) : detailError ? (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+              {getApiErrorMessage(detailError)}
+            </div>
+          ) : propertyDetail ? (
+            <div className="space-y-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <h2 className="text-lg font-semibold text-gray-900">
+                    {buildPropertyTitle(propertyDetail)}
+                  </h2>
+                  <p className="text-xs text-gray-500">{propertyDetail._id}</p>
+                </div>
+                <span
+                  className={`inline-flex w-fit items-center gap-1 rounded-full px-3 py-1 text-xs font-medium ${getStatusColor(propertyDetail.status)}`}
+                >
+                  {getStatusIcon(propertyDetail.status)}
+                  {capitalize(propertyDetail.status)}
+                </span>
+              </div>
+
+              {propertyDetail.photos && propertyDetail.photos.length > 0 && (
+                <section>
+                  <h3 className="mb-2 text-sm font-semibold text-gray-900">Photos</h3>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+                    {propertyDetail.photos.map((photo) => (
+                      <a
+                        key={photo._id}
+                        href={photo.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block overflow-hidden rounded-lg border border-gray-200"
+                      >
+                        <img
+                          src={photo.url}
+                          alt="Property"
+                          className="h-28 w-full object-cover transition hover:scale-105"
+                        />
+                      </a>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <DetailSection title="Location">
+                  <DetailRow label="City" value={propertyDetail.city} />
+                  <DetailRow label="Locality" value={propertyDetail.locality} />
+                  <DetailRow label="State" value={propertyDetail.state} />
+                </DetailSection>
+
+                <DetailSection title="Listing Info">
+                  <DetailRow label="Property Type" value={capitalize(propertyDetail.propertyType)} />
+                  <DetailRow label="Apartment Type" value={capitalize(propertyDetail.apartmentType)} />
+                  <DetailRow label="Available From" value={propertyDetail.availableFrom} />
+                  <DetailRow label="Listed On" value={formatDate(propertyDetail.createdAt)} />
+                </DetailSection>
+
+                <DetailSection title="Property Specs">
+                  <DetailRow label="Bedrooms" value={propertyDetail.bedRoomCount ?? undefined} />
+                  <DetailRow label="Bathrooms" value={propertyDetail.bathroomCount ?? undefined} />
+                  <DetailRow label="Balconies" value={propertyDetail.balconyCount ?? undefined} />
+                  <DetailRow label="Floor" value={propertyDetail.floorNumber ?? undefined} />
+                  <DetailRow
+                    label="Total Floors"
+                    value={propertyDetail.totalNumberOfFloor ?? undefined}
+                  />
+                  <DetailRow label="Facing" value={capitalize(propertyDetail.propertyFacing)} />
+                  <DetailRow label="Area (sq ft)" value={propertyDetail.sqFt} />
+                  <DetailRow label="Property Age" value={propertyDetail.propertyAge} />
+                  <DetailRow label="Furnished" value={capitalize(propertyDetail.furnishedType)} />
+                  <DetailRow label="Rooms" value={propertyDetail.roomCount ?? undefined} />
+                  <DetailRow label="Cabins" value={propertyDetail.cabinCount ?? undefined} />
+                  <DetailRow
+                    label="Meeting Halls"
+                    value={propertyDetail.meetingHallCount ?? undefined}
+                  />
+                  <DetailRow label="Unit Config" value={propertyDetail.unitConfig} />
+                  <DetailRow label="Gender" value={capitalize(propertyDetail.gender)} />
+                  <DetailRow label="Occupancy" value={capitalize(propertyDetail.occupancy)} />
+                  <DetailRow
+                    label="Preferred Tenant"
+                    value={capitalize(propertyDetail.preferredTenant)}
+                  />
+                  <DetailRow label="Owner At Place" value={capitalize(propertyDetail.ownerAtPlace)} />
+                  <DetailRow label="Pets Allowed" value={capitalize(propertyDetail.petsAllowed)} />
+                  <DetailRow label="Water Resource" value={propertyDetail.waterResource} />
+                </DetailSection>
+
+                <DetailSection title="Financials">
+                  <DetailRow label="Monthly Rent" value={formatCurrency(propertyDetail.monthlyRent)} />
+                  <DetailRow label="Maintenance" value={formatCurrency(propertyDetail.maintenance)} />
+                  <DetailRow label="Security Deposit" value={propertyDetail.securityDeposit} />
+                  <DetailRow label="Electricity Bill" value={propertyDetail.electricityBill} />
+                  <DetailRow label="Paid Rental Via" value={propertyDetail.paidRentalVia} />
+                  <DetailRow label="Notice Period" value={propertyDetail.noticePeriod} />
+                  <DetailRow label="E-Agreement" value={propertyDetail.eAgreementType} />
+                  <DetailRow
+                    label="Broker Excuse"
+                    value={propertyDetail.isBrokerExcuse ?? undefined}
+                  />
+                </DetailSection>
+
+                <DetailSection title="Owner">
+                  <DetailRow label="Name" value={propertyDetail.user?.name} />
+                  <DetailRow label="Email" value={propertyDetail.user?.email} />
+                  <DetailRow label="Phone" value={propertyDetail.user?.phone} />
+                  <DetailRow label="Role" value={capitalize(propertyDetail.user?.role)} />
+                </DetailSection>
+
+                {(propertyDetail.preferredTimeToTalk?.length ||
+                  propertyDetail.availableAmenities?.length ||
+                  propertyDetail.additionalDetails ||
+                  propertyDetail.comments) && (
+                  <DetailSection title="Additional Info">
+                    {propertyDetail.preferredTimeToTalk?.length ? (
+                      <DetailRow
+                        label="Preferred Time"
+                        value={propertyDetail.preferredTimeToTalk.join(", ")}
+                      />
+                    ) : null}
+                    {propertyDetail.availableAmenities?.length ? (
+                      <DetailRow
+                        label="Amenities"
+                        value={propertyDetail.availableAmenities.map((a) => a.title).join(", ")}
+                      />
+                    ) : null}
+                    <DetailRow label="Details" value={propertyDetail.additionalDetails} />
+                    <DetailRow label="Admin Comments" value={propertyDetail.comments} />
+                  </DetailSection>
+                )}
+              </div>
+
+              <section className="rounded-lg border border-blue-200 bg-blue-50 p-4">
+                <h3 className="mb-3 text-sm font-semibold text-gray-900">Moderation</h3>
+                <div className="space-y-4">
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      disabled={busy || propertyDetail.status === "approved"}
+                      className="bg-green-600 hover:bg-green-700"
+                      onClick={() => void handleViewStatusUpdate("approved")}
+                    >
+                      <CheckCircle className="mr-2 h-4 w-4" />
+                      Approve
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy || propertyDetail.status === "rejected"}
+                      onClick={() => void handleViewStatusUpdate("rejected")}
+                    >
+                      <XCircle className="mr-2 h-4 w-4" />
+                      Reject
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy || propertyDetail.status === "hold"}
+                      onClick={() => void handleViewStatusUpdate("hold")}
+                    >
+                      <AlertCircle className="mr-2 h-4 w-4" />
+                      Hold
+                    </Button>
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-medium">Status</label>
+                    <Select
+                      value={viewStatus}
+                      onValueChange={(val) => setViewStatus(val as PropertyStatus)}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {PROPERTY_STATUSES.map((status) => (
+                          <SelectItem key={status} value={status}>
+                            {status.charAt(0).toUpperCase() + status.slice(1)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div>
+                    <label className="mb-2 block text-sm font-medium">Comments (optional)</label>
+                    <Textarea
+                      placeholder="Reason for rejection or hold..."
+                      value={viewComments}
+                      onChange={(e) => setViewComments(e.target.value)}
+                      rows={3}
+                    />
+                  </div>
+
+                  <DialogFooter className="px-0 pb-0">
+                    <Button variant="outline" onClick={closeViewModal}>
+                      Close
+                    </Button>
+                    <Button
+                      disabled={busy}
+                      onClick={() => void handleViewStatusUpdate()}
+                    >
+                      {updateStatusState.isLoading ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Updating...
+                        </>
+                      ) : (
+                        "Update Status"
+                      )}
+                    </Button>
+                  </DialogFooter>
+                </div>
+              </section>
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={statusModal.isOpen}

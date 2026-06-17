@@ -1,4 +1,5 @@
 import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from "@reduxjs/toolkit/query";
+import type { Admin, AdminCreatePayload, AdminUpdatePayload } from "@/common/admin.interface";
 import type { ILoginData, IResponse } from "@/common/common.interface";
 import { normalizeAdmin } from "@/utils/normalizeAdmin";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
@@ -67,6 +68,58 @@ export interface Property {
   } | null;
 }
 
+export interface PropertyDetail {
+  _id: string;
+  status: PropertyStatus;
+  comments?: string | null;
+  propertyType?: string | null;
+  apartmentType?: string | null;
+  locality?: string | null;
+  city?: string | null;
+  state?: string | null;
+  bedRoomCount?: number | null;
+  bathroomCount?: number | null;
+  balconyCount?: number | null;
+  floorNumber?: number | null;
+  totalNumberOfFloor?: number | null;
+  propertyFacing?: string | null;
+  furnishedType?: string | null;
+  preferredTenant?: string | null;
+  ownerAtPlace?: string | null;
+  petsAllowed?: string | null;
+  eAgreementType?: string | null;
+  isBrokerExcuse?: boolean | null;
+  roomCount?: number | null;
+  cabinCount?: number | null;
+  meetingHallCount?: number | null;
+  unitConfig?: string | null;
+  gender?: string | null;
+  occupancy?: string | null;
+  sqFt?: string | null;
+  propertyAge?: string | null;
+  availableFrom?: string | null;
+  preferredTimeToTalk?: string[] | null;
+  waterResource?: string | null;
+  availableAmenities?: { _id: string; title: string }[] | null;
+  monthlyRent?: number | null;
+  maintenance?: number | null;
+  securityDeposit?: string | null;
+  electricityBill?: string | null;
+  paidRentalVia?: string | null;
+  noticePeriod?: string | null;
+  additionalDetails?: string | null;
+  photos?: { _id: string; url: string }[] | null;
+  user?: {
+    _id: string;
+    name?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    role?: string | null;
+  } | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
 export interface PropertyListParams {
   status?: PropertyStatus;
   search?: string;
@@ -78,6 +131,112 @@ export interface UpdatePropertyStatusPayload {
   status: PropertyStatus;
   comments?: string;
 }
+
+export type PaymentStatus =
+  | "created"
+  | "paid"
+  | "failed"
+  | "refunded"
+  | "partially_refunded";
+
+export interface Payment {
+  _id: string;
+  status: PaymentStatus;
+  gateway: string;
+  orderId: string;
+  paymentId: string | null;
+  amount: number;
+  amountInr: number;
+  currency: string;
+  paymentMethod: string | null;
+  paidAt: string | null;
+  createdAt: string | null;
+  propertyId: string | null;
+  propertyTitle: string | null;
+  propertyCity: string | null;
+  user: {
+    _id: string;
+    name: string | null;
+    phone: string | null;
+    email: string | null;
+    role: string | null;
+  } | null;
+}
+
+export interface PaymentListParams {
+  status?: PaymentStatus;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface RefundPaymentPayload {
+  amount?: number;
+  speed?: string;
+  notes?: Record<string, string>;
+}
+
+export type UserStatus = "Active" | "Inactive";
+export type UserRole = "tenant" | "landlord" | "broker";
+
+export interface AppUser {
+  _id: string;
+  name: string | null;
+  email: string | null;
+  phone?: string | null;
+  role: UserRole;
+  status: UserStatus;
+  isVerified: boolean;
+  isApproved: boolean;
+  isChannelPartner: boolean;
+  createdAt: string | null;
+}
+
+export interface UserDetail {
+  _id: string;
+  name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  role: UserRole;
+  status: UserStatus;
+  isVerified: boolean;
+  isApproved: boolean;
+  isChannelPartner: boolean;
+  reraNum?: string | null;
+  file?: string | null;
+  servingArea?: string | null;
+  postalCode?: string | null;
+  idFront?: string | null;
+  idBack?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface UserListParams {
+  status?: UserStatus;
+  role?: UserRole;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface UpdateUserPayload {
+  status: UserStatus;
+  isApproved?: boolean;
+  role?: UserRole;
+  isChannelPartner?: boolean;
+}
+
+export type AdminRole = "superadmin" | "admin" | "manager";
+
+export type CreateAdminPayload = Omit<AdminCreatePayload, "role"> & {
+  role: AdminRole;
+};
+
+export type UpdateAdminPayload = Omit<AdminUpdatePayload, "role"> & {
+  role?: AdminRole;
+  password?: string;
+};
 
 export const api = createApi({
   reducerPath: "api",
@@ -99,6 +258,8 @@ export const api = createApi({
     "Locations",
     "Unsubscribers",
     "Properties",
+    "Payments",
+    "Admins",
   ],
   endpoints: (builder) => ({
     checkTokenExpiry: builder.query<IResponse<ILoginData>, void>({
@@ -128,9 +289,9 @@ export const api = createApi({
       providesTags: ["Properties"],
     }),
 
-    getPropertyById: builder.query<Property, string>({
+    getPropertyById: builder.query<PropertyDetail, string>({
       query: (id) => `/admin/property/${id}`,
-      transformResponse: (response: { success: boolean; data: Property }) => response.data,
+      transformResponse: (response: { success: boolean; data: PropertyDetail }) => response.data,
       providesTags: (_result, _error, id) => [{ type: "Properties", id }],
     }),
 
@@ -171,6 +332,229 @@ export const api = createApi({
       ) => response.data,
       invalidatesTags: ["Properties"],
     }),
+
+    getPayments: builder.query<Payment[], PaymentListParams>({
+      query: ({ status, search, page = 1, limit = 20 } = {}) => {
+        const queryParams = new URLSearchParams();
+        if (status) queryParams.set("status", status);
+        if (search) queryParams.set("search", search);
+        queryParams.set("page", String(page));
+        queryParams.set("limit", String(limit));
+        const qs = queryParams.toString();
+        return `/admin/payment${qs ? `?${qs}` : ""}`;
+      },
+      transformResponse: (response: { success: boolean; data: Payment[] }) => response.data,
+      providesTags: ["Payments"],
+    }),
+
+    getPaymentById: builder.query<Record<string, unknown>, string>({
+      query: (id) => `/admin/payment/${id}`,
+      transformResponse: (response: { success: boolean; data: Record<string, unknown> }) =>
+        response.data,
+      providesTags: (_result, _error, id) => [{ type: "Payments", id }],
+    }),
+
+    refundPayment: builder.mutation<
+      { payment: Record<string, unknown>; razorpayRefund: Record<string, unknown> },
+      { id: string } & RefundPaymentPayload
+    >({
+      query: ({ id, amount, speed, notes }) => ({
+        url: `/admin/payment/${id}`,
+        method: "PUT",
+        body: { amount, speed, notes },
+      }),
+      transformResponse: (response: {
+        success: boolean;
+        data: { payment: Record<string, unknown>; razorpayRefund: Record<string, unknown> };
+      }) => response.data,
+      invalidatesTags: ["Payments"],
+    }),
+
+    syncPayment: builder.mutation<Record<string, unknown>, string>({
+      query: (id) => ({
+        url: `/admin/payment/${id}/sync`,
+        method: "POST",
+      }),
+      transformResponse: (response: { success: boolean; data: Record<string, unknown> }) =>
+        response.data,
+      invalidatesTags: ["Payments"],
+    }),
+
+    deletePayment: builder.mutation<{ deleted: boolean; id: string }, string>({
+      query: (id) => ({
+        url: `/admin/payment/${id}`,
+        method: "DELETE",
+      }),
+      transformResponse: (response: { success: boolean; data: { deleted: boolean; id: string } }) =>
+        response.data,
+      invalidatesTags: ["Payments"],
+    }),
+
+    bulkDeletePayments: builder.mutation<
+      { requestedCount: number; deletedCount: number; ids: string[] },
+      { ids: string[] }
+    >({
+      query: ({ ids }) => ({
+        url: "/admin/payment/bulk",
+        method: "DELETE",
+        body: { ids },
+      }),
+      transformResponse: (
+        response: {
+          success: boolean;
+          data: { requestedCount: number; deletedCount: number; ids: string[] };
+        },
+      ) => response.data,
+      invalidatesTags: ["Payments"],
+    }),
+
+    getUsers: builder.query<AppUser[], UserListParams>({
+      query: ({ status, role, search, page = 1, limit = 20 } = {}) => {
+        const queryParams = new URLSearchParams();
+        if (status) queryParams.set("status", status);
+        if (role) queryParams.set("role", role);
+        if (search) queryParams.set("search", search);
+        queryParams.set("page", String(page));
+        queryParams.set("limit", String(limit));
+        const qs = queryParams.toString();
+        return `/admin/user${qs ? `?${qs}` : ""}`;
+      },
+      transformResponse: (response: { success: boolean; data: AppUser[] }) => response.data,
+      providesTags: ["Users"],
+    }),
+
+    getUserById: builder.query<UserDetail, string>({
+      query: (id) => `/admin/user/${id}`,
+      transformResponse: (response: { success: boolean; data: Record<string, unknown> }) => {
+        const data = response.data;
+        return {
+          _id: String(data._id ?? ""),
+          name: (data.name as string | null) ?? null,
+          email: (data.email as string | null) ?? null,
+          phone: (data.phone as string | null) ?? null,
+          role: (data.role as UserRole) ?? "tenant",
+          status: (data.status as UserStatus) ?? "Active",
+          isVerified: Boolean(data.isVerified),
+          isApproved: Boolean(data.isApproved),
+          isChannelPartner: Boolean(data.isChannelPartner),
+          reraNum: (data.reraNum as string | null) ?? null,
+          file: (data.file as string | null) ?? null,
+          servingArea: (data.servingArea as string | null) ?? null,
+          postalCode: (data.postalCode as string | null) ?? null,
+          idFront: (data.idFront as string | null) ?? null,
+          idBack: (data.idBack as string | null) ?? null,
+          createdAt: (data.createdAt as string | null) ?? null,
+          updatedAt: (data.updatedAt as string | null) ?? null,
+        };
+      },
+      providesTags: (_result, _error, id) => [{ type: "Users", id }],
+    }),
+
+    updateUser: builder.mutation<Record<string, unknown>, { id: string } & UpdateUserPayload>({
+      query: ({ id, ...body }) => ({
+        url: `/admin/user/${id}`,
+        method: "PUT",
+        body,
+      }),
+      transformResponse: (response: { success: boolean; data: Record<string, unknown> }) =>
+        response.data,
+      invalidatesTags: ["Users"],
+    }),
+
+    deleteUser: builder.mutation<
+      {
+        deleted: boolean;
+        id: string;
+        relatedDeleted: { otps: number; properties: number; payments: number };
+      },
+      string
+    >({
+      query: (id) => ({
+        url: `/admin/user/${id}`,
+        method: "DELETE",
+      }),
+      transformResponse: (response: {
+        success: boolean;
+        data: {
+          deleted: boolean;
+          id: string;
+          relatedDeleted: { otps: number; properties: number; payments: number };
+        };
+      }) => response.data,
+      invalidatesTags: ["Users"],
+    }),
+
+    bulkDeleteUsers: builder.mutation<
+      {
+        requestedCount: number;
+        deletedCount: number;
+        ids: string[];
+        relatedDeleted: { otps: number; properties: number; payments: number };
+      },
+      { ids: string[] }
+    >({
+      query: ({ ids }) => ({
+        url: "/admin/user/bulk",
+        method: "DELETE",
+        body: { ids },
+      }),
+      transformResponse: (response: {
+        success: boolean;
+        data: {
+          requestedCount: number;
+          deletedCount: number;
+          ids: string[];
+          relatedDeleted: { otps: number; properties: number; payments: number };
+        };
+      }) => response.data,
+      invalidatesTags: ["Users"],
+    }),
+
+    getAdmins: builder.query<Admin[], void>({
+      query: () => "/admin/auth/list",
+      transformResponse: (response: { success: boolean; data: Record<string, unknown>[] }) =>
+        response.data.map((item) => normalizeAdmin(item)),
+      providesTags: ["Admins"],
+    }),
+
+    getAdminById: builder.query<Admin, string>({
+      query: (id) => `/admin/auth/${id}`,
+      transformResponse: (response: { success: boolean; data: Record<string, unknown> }) =>
+        normalizeAdmin(response.data),
+      providesTags: (_result, _error, id) => [{ type: "Admins", id }],
+    }),
+
+    createAdmin: builder.mutation<Admin, CreateAdminPayload>({
+      query: (body) => ({
+        url: "/admin/auth/create",
+        method: "POST",
+        body,
+      }),
+      transformResponse: (response: { success: boolean; data: Record<string, unknown> }) =>
+        normalizeAdmin(response.data),
+      invalidatesTags: ["Admins"],
+    }),
+
+    updateAdmin: builder.mutation<Admin, { id: string; body: UpdateAdminPayload }>({
+      query: ({ id, body }) => ({
+        url: `/admin/auth/${id}`,
+        method: "PUT",
+        body,
+      }),
+      transformResponse: (response: { success: boolean; data: Record<string, unknown> }) =>
+        normalizeAdmin(response.data),
+      invalidatesTags: ["Admins"],
+    }),
+
+    deleteAdmin: builder.mutation<Admin, string>({
+      query: (id) => ({
+        url: `/admin/auth/${id}`,
+        method: "DELETE",
+      }),
+      transformResponse: (response: { success: boolean; data: Record<string, unknown> }) =>
+        normalizeAdmin(response.data),
+      invalidatesTags: ["Admins"],
+    }),
   }),
 });
 
@@ -181,6 +565,22 @@ export const {
   useUpdatePropertyStatusMutation,
   useDeletePropertyMutation,
   useBulkDeletePropertiesMutation,
+  useGetPaymentsQuery,
+  useGetPaymentByIdQuery,
+  useRefundPaymentMutation,
+  useSyncPaymentMutation,
+  useDeletePaymentMutation,
+  useBulkDeletePaymentsMutation,
+  useGetUsersQuery,
+  useGetUserByIdQuery,
+  useUpdateUserMutation,
+  useDeleteUserMutation,
+  useBulkDeleteUsersMutation,
+  useGetAdminsQuery,
+  useGetAdminByIdQuery,
+  useCreateAdminMutation,
+  useUpdateAdminMutation,
+  useDeleteAdminMutation,
 } = api;
 
 export type { AdminLoginResponse };
