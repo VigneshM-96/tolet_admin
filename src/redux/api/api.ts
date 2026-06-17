@@ -238,6 +238,32 @@ export type UpdateAdminPayload = Omit<AdminUpdatePayload, "role"> & {
   password?: string;
 };
 
+export type DashboardChartPeriod = "week" | "month" | "year";
+
+export interface DashboardSummary {
+  totalUsers: number;
+  totalProperties: number;
+  totalPayments: number;
+  pendingApprovals: number;
+  pendingProperties: number;
+  pendingUserApprovals: number;
+}
+
+export interface DashboardChartPoint {
+  label: string;
+  date: string;
+  count: number;
+}
+
+export interface PaymentsChartPoint extends DashboardChartPoint {
+  amountInr: number;
+}
+
+export interface DashboardChartResponse<T extends DashboardChartPoint = DashboardChartPoint> {
+  period: DashboardChartPeriod;
+  data: T[];
+}
+
 export const api = createApi({
   reducerPath: "api",
   baseQuery: baseQueryWithLogout,
@@ -555,6 +581,31 @@ export const api = createApi({
         normalizeAdmin(response.data),
       invalidatesTags: ["Admins"],
     }),
+
+    getDashboardSummary: builder.query<DashboardSummary, void>({
+      query: () => "/admin/dashboard/summary",
+      transformResponse: (response: { success: boolean; data: DashboardSummary }) => response.data,
+      providesTags: ["Dashboard"],
+    }),
+
+    getPropertiesChart: builder.query<DashboardChartResponse, DashboardChartPeriod>({
+      query: (period) => `/admin/dashboard/properties-chart?period=${period}`,
+      transformResponse: (response: { success: boolean; data: DashboardChartResponse }) =>
+        response.data,
+      providesTags: ["Dashboard"],
+    }),
+
+    getPaymentsChart: builder.query<
+      DashboardChartResponse<PaymentsChartPoint>,
+      DashboardChartPeriod
+    >({
+      query: (period) => `/admin/dashboard/payments-chart?period=${period}`,
+      transformResponse: (response: {
+        success: boolean;
+        data: DashboardChartResponse<PaymentsChartPoint>;
+      }) => response.data,
+      providesTags: ["Dashboard"],
+    }),
   }),
 });
 
@@ -581,6 +632,9 @@ export const {
   useCreateAdminMutation,
   useUpdateAdminMutation,
   useDeleteAdminMutation,
+  useGetDashboardSummaryQuery,
+  useGetPropertiesChartQuery,
+  useGetPaymentsChartQuery,
 } = api;
 
 export type { AdminLoginResponse };

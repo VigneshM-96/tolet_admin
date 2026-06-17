@@ -83,7 +83,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
       <SidebarHeader className="bg-primary-950/50">
         <div className={cn("flex items-start justify-start")}>
           <div className={cn("border-b p-3 h-16 w-full")}>
-            <ToletBrand variant="light" height={28} showSubtitle={false} />
+            <ToletBrand height={28} showSubtitle={false} />
           </div>
         </div>
       </SidebarHeader>
