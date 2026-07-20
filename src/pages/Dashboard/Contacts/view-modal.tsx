@@ -166,13 +166,13 @@ export function ViewContactModal({
                )}
             </div>
 
-            <div className="border-t bg-muted/30 px-6 py-4 flex justify-between items-center">
+            <div className="border-t bg-muted/30 px-4 sm:px-6 py-4 flex flex-col-reverse sm:flex-row justify-between items-stretch sm:items-center gap-2">
                {!item?.is_replied && onReplySubmit && !editing && (
-                  <Button size="sm" onClick={() => setEditing(true)}>
+                  <Button size="sm" onClick={() => setEditing(true)} className="w-full sm:w-auto">
                      Reply Now
                   </Button>
                )}
-               <Button variant="secondary" onClick={() => onOpenChange(false)}>
+               <Button variant="secondary" onClick={() => onOpenChange(false)} className="w-full sm:w-auto sm:ml-auto">
                   Close
                </Button>
             </div>

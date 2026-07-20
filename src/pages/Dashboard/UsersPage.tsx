@@ -422,7 +422,7 @@ export default function UsersPage() {
           if (!open) closeViewModal();
         }}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto max-w-[calc(100%-2rem)] sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>User Details</DialogTitle>
           </DialogHeader>

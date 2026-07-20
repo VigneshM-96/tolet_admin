@@ -28,7 +28,7 @@ const InfoRow = ({
   label: string;
   value?: React.ReactNode;
 }) => (
-  <div className="grid grid-cols-3 gap-4 py-2">
+  <div className="grid grid-cols-1 gap-1 sm:grid-cols-3 sm:gap-4 py-2">
     <div className="flex items-center gap-2 text-xs text-muted-foreground">
       <Icon className="h-4 w-4" />
       <span>{label}</span>
@@ -66,7 +66,7 @@ export default function InquiryViewModal({ open, onOpenChange, id }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-full min-w-4xl p-0">
+      <DialogContent className="w-full max-w-[calc(100%-2rem)] sm:min-w-4xl sm:max-w-4xl p-0">
         <DialogHeader className="border-b px-6 py-4">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">

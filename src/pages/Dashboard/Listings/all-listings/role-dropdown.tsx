@@ -25,7 +25,7 @@ export const ListingStatusFilterDropdown = ({
 }: ListingStatusFilterDropdownProps) => {
    return (
       <Select value={value} onValueChange={onValueChange}>
-         <SelectTrigger className="w-[180px]">
+         <SelectTrigger className="w-full sm:w-[180px]">
             <SelectValue placeholder="Listing Status" />
          </SelectTrigger>
 

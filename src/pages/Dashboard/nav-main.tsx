@@ -15,6 +15,7 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +44,11 @@ export function NavMain({
   role: string;
 }) {
   const { pathname } = useLocation();
+  const { isMobile, setOpenMobile } = useSidebar();
+
+  const closeMobileSidebar = () => {
+    if (isMobile) setOpenMobile(false);
+  };
 
   return (
     <SidebarGroup>
@@ -85,7 +91,7 @@ export function NavMain({
                     tooltip={item.title}
                     className={cn("py-5", active && "bg-primary-900/40")}
                   >
-                    <Link to={item.url}>
+                    <Link to={item.url} onClick={closeMobileSidebar}>
                       {item.icon && <item.icon />}
                       <span>{item.title}</span>
                     </Link>
@@ -107,7 +113,10 @@ export function NavMain({
                                 subActive && "bg-primary-900/30",
                               )}
                             >
-                              <Link to={subItem.url}>
+                              <Link
+                                to={subItem.url}
+                                onClick={closeMobileSidebar}
+                              >
                                 <span>{subItem.title}</span>
                               </Link>
                             </SidebarMenuSubButton>

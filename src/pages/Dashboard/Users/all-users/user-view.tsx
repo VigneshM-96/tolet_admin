@@ -20,7 +20,7 @@ type Props = {
 };
 
 const InfoRow = ({ label, value }: { label: string; value?: React.ReactNode }) => (
-   <div className="grid grid-cols-3 gap-3 py-2">
+   <div className="grid grid-cols-1 gap-1 sm:grid-cols-3 sm:gap-3 py-2">
       <div className="text-sm text-muted-foreground">{label}</div>
       <div className="col-span-2 text-sm font-medium break-words">{value ?? "-"}</div>
    </div>
@@ -43,7 +43,7 @@ export default function UserViewModal({ open, onOpenChange, id }: Props) {
 
    return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-         <DialogContent className="min-w-4xl p-0 w-full">
+         <DialogContent className="w-full max-w-[calc(100%-2rem)] sm:min-w-4xl sm:max-w-4xl p-0">
             <DialogHeader className="px-6 py-4 border-b">
                <DialogTitle>User Details</DialogTitle>
             </DialogHeader>

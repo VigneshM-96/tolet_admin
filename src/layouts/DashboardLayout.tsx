@@ -42,11 +42,11 @@ const DashboardLayout = () => {
       <AppSidebar />
 
       <SidebarInset>
-        <header className="sticky top-0 z-40 flex h-16 shrink-0 items-center gap-2 border-b bg-background transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
-          <div className="flex w-full items-center gap-2 px-4">
-            <SidebarTrigger className="md:hidden" />
+        <header className="sticky top-0 z-40 flex h-14 sm:h-16 shrink-0 items-center gap-2 border-b bg-background transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
+          <div className="flex w-full min-w-0 items-center gap-2 px-3 sm:px-4">
+            <SidebarTrigger className="md:hidden shrink-0" />
 
-            <Breadcrumb>
+            <Breadcrumb className="min-w-0 overflow-hidden">
               <BreadcrumbList>
                 <BreadcrumbItem>
                   {segs.length === 0 &&
@@ -87,7 +87,7 @@ const DashboardLayout = () => {
           </div>
         </header>
 
-        <div className="flex flex-1 flex-col gap-4 p-4 pt-0 min-h-screen overflow-y-auto mt-4">
+        <div className="flex flex-1 flex-col gap-4 px-3 sm:px-4 pt-0 min-h-screen min-w-0 overflow-x-hidden overflow-y-auto mt-3 sm:mt-4">
           <Outlet />
         </div>
       </SidebarInset>

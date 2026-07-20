@@ -164,10 +164,10 @@ const AllBusinessInquiries = () => {
 
   return (
     <div className="w-full space-y-6">
-      <div className="flex items-center justify-between gap-6">
-        <h2 className="text-2xl font-semibold">Business Enquiries</h2>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="text-2xl font-semibold shrink-0">Business Enquiries</h2>
 
-        <div className="flex items-center gap-4">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 w-full sm:w-auto">
           <div className="relative w-full sm:w-96">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <Input
@@ -182,6 +182,7 @@ const AllBusinessInquiries = () => {
             variant="destructive"
             disabled={selectedCount === 0}
             onClick={() => setOpenBulkDeleteConfirm(true)}
+            className="w-full sm:w-auto whitespace-nowrap"
           >
             <Trash className="mr-2 h-4 w-4" />
             Delete Selected ({selectedCount})

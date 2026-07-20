@@ -28,7 +28,7 @@ export const StatusFilterDropdown = ({
 }: StatusFilterDropdownProps) => {
    return (
       <Select value={value} onValueChange={onValueChange}>
-         <SelectTrigger className="w-[180px]">
+         <SelectTrigger className="w-full sm:w-[180px]">
             <SelectValue placeholder="Filter by status" />
          </SelectTrigger>
          <SelectContent>
