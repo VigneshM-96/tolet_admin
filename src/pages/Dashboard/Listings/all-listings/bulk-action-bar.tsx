@@ -112,7 +112,7 @@ export const BulkActionsBar = ({
         onValueChange={(v) => setBulkNewStatus(v as Status)}
         disabled={isProcessing}
       >
-        <SelectTrigger className="w-48 h-9 text-sm">
+        <SelectTrigger className="w-full sm:w-48 h-9 text-sm">
           <SelectValue placeholder="Change status…" />
         </SelectTrigger>
         <SelectContent>

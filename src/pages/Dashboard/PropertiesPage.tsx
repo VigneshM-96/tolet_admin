@@ -435,7 +435,7 @@ export default function PropertiesPage() {
           if (!open) closeViewModal();
         }}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto max-w-[calc(100%-2rem)] sm:max-w-4xl">
           <DialogHeader>
             <DialogTitle>Property Details</DialogTitle>
           </DialogHeader>

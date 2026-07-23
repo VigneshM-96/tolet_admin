@@ -30,9 +30,10 @@ export function NavUser({
 }) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { isMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
 
   const handleLogout = () => {
+    if (isMobile) setOpenMobile(false);
     dispatch(clearUser());
     navigate("/login");
   };

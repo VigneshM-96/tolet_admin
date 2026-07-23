@@ -88,8 +88,8 @@ const AdminContactUs = () => {
   return (
     <div className="w-full space-y-4">
       <div className="flex flex-col gap-3 md:flex-row md:items-center justify-end">
-        <div className="flex items-center justify-end gap-2">
-          <div className="w-96 relative">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2 w-full sm:w-auto">
+          <div className="w-full sm:w-96 relative">
             <div className="absolute top-1/2 -translate-y-1/2 right-3">
               <Search className="text-gray-400" />
             </div>
@@ -104,14 +104,14 @@ const AdminContactUs = () => {
           <Button
             variant="outline"
             onClick={() => refetchContacts()}
-            className="py-6"
+            className="py-6 w-full sm:w-auto"
           >
             <RefreshCcw />
             Refresh
           </Button>
 
           <Button
-            className="py-6"
+            className="py-6 w-full sm:w-auto"
             variant="destructive"
             onClick={() => setOpenBulkDeleteConfirm(true)}
             disabled={selectedIds.length === 0}

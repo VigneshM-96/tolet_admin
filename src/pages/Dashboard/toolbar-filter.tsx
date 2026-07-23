@@ -42,13 +42,13 @@ export function Toolbar({
 }: ToolbarProps) {
     return (
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
-            <div className="flex gap-4 justify-end w-full">
+            <div className="flex flex-col sm:flex-row flex-wrap gap-3 sm:gap-4 justify-end w-full">
                 {onSearchChange && (
                     <Input
                         placeholder="Search..."
                         value={search}
                         onChange={(e) => onSearchChange(e.target.value)}
-                        className="w-fit py-6"
+                        className="w-full sm:w-fit py-6"
                     />
                 )}
                 {filters.map((filter) => (
@@ -59,7 +59,7 @@ export function Toolbar({
                             filter.onChange(val === "__all__" ? "" : val);
                         }}
                     >
-                        <SelectTrigger className="w-40">
+                        <SelectTrigger className="w-full sm:w-40">
                             <SelectValue placeholder={filter.label ?? "Filter..."} />
                         </SelectTrigger>
                         <SelectContent>
@@ -74,7 +74,7 @@ export function Toolbar({
                 ))}
                 {showAddButton && onAddNew && (
                     <Button
-                        className="bg-primary-100 hover:bg-primary-200 text-white py-6"
+                        className="bg-primary-100 hover:bg-primary-200 text-white py-6 w-full sm:w-auto"
                         onClick={onAddNew}
                     >
                         {addButtonLabel}

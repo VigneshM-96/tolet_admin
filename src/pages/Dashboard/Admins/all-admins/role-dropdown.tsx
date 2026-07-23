@@ -24,7 +24,7 @@ export const RoleFilterDropdown = ({
 }: RoleFilterDropdownProps) => {
    return (
       <Select value={value} onValueChange={onValueChange}>
-         <SelectTrigger className="w-[180px]">
+         <SelectTrigger className="w-full sm:w-[180px]">
             <SelectValue placeholder="Filter by role" />
          </SelectTrigger>
          <SelectContent>

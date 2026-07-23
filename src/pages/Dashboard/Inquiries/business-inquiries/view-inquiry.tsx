@@ -159,7 +159,7 @@ export default function InquiryViewModal({ open, onOpenChange, id }: Props) {
 
    return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-         <DialogContent className="w-full min-w-5xl p-0">
+         <DialogContent className="w-full max-w-[calc(100%-2rem)] sm:min-w-5xl sm:max-w-5xl p-0">
             <DialogHeader className="border-b px-6 py-4">
                <div className="space-y-1">
                   <DialogTitle>Inquiry Details</DialogTitle>

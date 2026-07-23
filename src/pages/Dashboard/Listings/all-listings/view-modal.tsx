@@ -130,7 +130,7 @@ export default function ListingViewModal({ open, onOpenChange, id }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="min-w-5xl max-w-none max-h-[90vh] overflow-hidden flex flex-col">
+      <DialogContent className="w-full max-w-[calc(100%-2rem)] sm:max-w-5xl max-h-[90vh] overflow-hidden flex flex-col">
         <DialogHeader>
           <div className="flex flex-col gap-2">
             <DialogTitle className="flex flex-wrap items-center gap-3">
@@ -208,7 +208,7 @@ export default function ListingViewModal({ open, onOpenChange, id }: Props) {
             </div>
           ) : listing ? (
             <div className="h-full overflow-auto pr-1">
-              <div className="grid gap-4 lg:grid-cols-[420px_1fr]">
+              <div className="grid gap-4 lg:grid-cols-[minmax(260px,380px)_1fr]">
                 <LeftRail
                   listing={listing}
                   industriesLabel={industriesLabel}

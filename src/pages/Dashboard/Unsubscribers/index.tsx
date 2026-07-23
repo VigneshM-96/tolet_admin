@@ -154,10 +154,10 @@ const AllUnsubscribers = () => {
 
   return (
     <div className="w-full space-y-6">
-      <div className="flex gap-6 justify-between items-center">
-        <h2 className="text-2xl font-semibold">All Unsubscribers</h2>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="text-2xl font-semibold shrink-0">All Unsubscribers</h2>
 
-        <div className="flex items-center gap-4">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 w-full sm:w-auto">
           <div className="relative w-full sm:w-96">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
             <Input
@@ -172,6 +172,7 @@ const AllUnsubscribers = () => {
             variant="destructive"
             disabled={selectedCount === 0}
             onClick={() => setOpenBulkDeleteConfirm(true)}
+            className="w-full sm:w-auto whitespace-nowrap"
           >
             <Trash className="mr-2 h-4 w-4" />
             Delete Selected ({selectedCount})

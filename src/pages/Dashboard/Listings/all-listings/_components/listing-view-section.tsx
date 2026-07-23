@@ -24,7 +24,7 @@ export function LeftRail({
   subIndustriesLabel: string;
 }) {
   return (
-    <div className="space-y-4 lg:sticky lg:top-0 lg:self-start max-h-[70vh] overflow-auto pr-4 scrollbar-thin">
+    <div className="space-y-4 lg:sticky lg:top-0 lg:self-start max-h-[70vh] overflow-auto pr-0 sm:pr-4 scrollbar-thin">
       <BusinessPhotos
         business={{
           business_title: listing.business_title,
@@ -91,7 +91,7 @@ export function RightContent({
   subIndustriesLabel: string;
 }) {
   return (
-    <div className="space-y-4 lg:sticky lg:top-0 lg:self-start max-h-[70vh] overflow-auto pr-4 scrollbar-thin">
+    <div className="space-y-4 lg:sticky lg:top-0 lg:self-start max-h-[70vh] overflow-auto pr-0 sm:pr-4 scrollbar-thin">
       <PendingChangesToggleCompare listing={listing} defaultOpen={false} />
 
       <Section title="Overview" description="Core business information">

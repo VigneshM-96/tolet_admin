@@ -163,10 +163,10 @@ const AllBlogs = () => {
 
   return (
     <div className="w-full space-y-6">
-      <div className="flex items-center justify-between gap-6">
-        <h2 className="text-2xl font-semibold">All Blogs</h2>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="text-2xl font-semibold shrink-0">All Blogs</h2>
 
-        <div className="flex items-center gap-4">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 w-full sm:w-auto">
           <div className="relative w-full sm:w-96">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <Input
@@ -183,13 +183,14 @@ const AllBlogs = () => {
               variant="destructive"
               disabled={selectedCount === 0}
               onClick={() => setOpenBulkDeleteConfirm(true)}
+              className="w-full sm:w-auto whitespace-nowrap"
             >
               <Trash className="mr-2 h-4 w-4" />
               Delete Selected ({selectedCount})
             </Button>
           }
-          <Link to="/dashboard/blogs/add">
-            <Button className="flex items-center gap-2">
+          <Link to="/dashboard/blogs/add" className="w-full sm:w-auto">
+            <Button className="flex w-full sm:w-auto items-center gap-2">
               <Plus className="h-4 w-4" />
               Add Blog
             </Button>
