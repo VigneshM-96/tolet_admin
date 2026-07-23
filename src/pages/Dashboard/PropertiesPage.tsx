@@ -75,6 +75,12 @@ function capitalize(value?: string | null) {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
+function formatPreferredTenant(value?: string | null) {
+  if (!value) return "—";
+  if (value.toLowerCase() === "Both") return "Family/Bachelors";
+  return capitalize(value);
+}
+
 function bhkLabel(count?: number | null) {
   if (!count || count === 0) return "Studio";
   if (count === 1) return "1 BHK";
@@ -519,8 +525,8 @@ export default function PropertiesPage() {
                   <DetailRow label="Gender" value={capitalize(propertyDetail.gender)} />
                   <DetailRow label="Occupancy" value={capitalize(propertyDetail.occupancy)} />
                   <DetailRow
-                    label="Preferred Tenant"
-                    value={capitalize(propertyDetail.preferredTenant)}
+                    label="Preferred Tenants"
+                    value={formatPreferredTenant(propertyDetail.preferredTenant)}
                   />
                   <DetailRow label="Owner At Place" value={capitalize(propertyDetail.ownerAtPlace)} />
                   <DetailRow label="Pets Allowed" value={capitalize(propertyDetail.petsAllowed)} />

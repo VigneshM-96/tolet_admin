@@ -51,6 +51,7 @@ export type PropertyStatus = "pending" | "approved" | "rejected" | "hold";
 export interface Property {
   _id: string;
   status: PropertyStatus;
+  type?: "direct_owner" | "broker_property" | null;
   propertyType?: string | null;
   city?: string | null;
   locality?: string | null;
@@ -72,6 +73,7 @@ export interface PropertyDetail {
   _id: string;
   status: PropertyStatus;
   comments?: string | null;
+  type?: "direct_owner" | "broker_property" | null;
   propertyType?: string | null;
   apartmentType?: string | null;
   locality?: string | null;
