@@ -1,54 +1,118 @@
 import type { BlogItem, BlogsResponse } from "@/common/blog.interface";
 import type { IResponse } from "@/common/common.interface";
-import type { BulkDeletePayload } from "@/common/contact.interface";
 import { api } from "@/redux/api/api";
+import { normalizeBlogItem, toPaginationMeta } from "@/utils/blog";
 
+type BlogListApiResponse = {
+  success: boolean;
+  message: string;
+  data: {
+    data: Record<string, unknown>[];
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    };
+  };
+};
 
 export const blogEndpoints = api.injectEndpoints({
   endpoints: (builder) => ({
     getAllBlogs: builder.query<
       BlogsResponse,
-      { page?: number; search?: string }
+      { page?: number; search?: string; limit?: number }
     >({
-      query: ({ page = 1, search = "" }) => ({
-        url: "/blogs/filter-data",
+      query: ({ page = 1, search = "", limit = 20 }) => ({
+        url: "/blogs",
         method: "GET",
         params: {
           page,
+          limit,
           search: search || undefined,
         },
       }),
+      transformResponse: (response: BlogListApiResponse): BlogsResponse => ({
+        success: response.success,
+        statusCode: 200,
+        data: (response.data?.data ?? []).map(normalizeBlogItem),
+        pagination: toPaginationMeta(
+          response.data?.pagination ?? {
+            page: 1,
+            limit: 20,
+            total: 0,
+            totalPages: 1,
+          },
+        ),
+      }),
       providesTags: ["Blogs"],
     }),
+
     getBlogsCategories: builder.query<string[], void>({
-      query: () => "/blogs/categories/data",
+      query: () => ({
+        url: "/blogs",
+        method: "GET",
+        params: { page: 1, limit: 100 },
+      }),
+      transformResponse: (response: BlogListApiResponse) => {
+        const categories = (response.data?.data ?? [])
+          .map((item) => String(item.category ?? "").trim())
+          .filter(Boolean);
+        return Array.from(new Set(categories));
+      },
       providesTags: ["Blogs"],
-      transformResponse: (response: { success: boolean; statusCode: number; data: string[] }) =>
-        response.data ?? [],
     }),
+
     checkBlogUrlAvailability: builder.query<
       { exists: boolean },
       { url: string }
     >({
-      query: ({ url }) => ({
-        url: "/blogs/data/check-url",
-        method: "GET",
-        params: { url },
-      }),
+      queryFn: async ({ url }, _api, _extra, baseQuery) => {
+        const encoded = encodeURIComponent(url);
+        const result = await baseQuery(`/blogs/url/${encoded}`);
+
+        if (result.error) {
+          if (result.error.status === 404) {
+            return { data: { exists: false } };
+          }
+          return { error: result.error };
+        }
+
+        return { data: { exists: true } };
+      },
     }),
+
     getBlogById: builder.query<IResponse<BlogItem>, { id: string }>({
       query: ({ id }) => ({
         url: `/blogs/${id}`,
         method: "GET",
+      }),
+      transformResponse: (response: {
+        success: boolean;
+        message: string;
+        data: Record<string, unknown>;
+      }): IResponse<BlogItem> => ({
+        success: response.success,
+        message: response.message,
+        data: normalizeBlogItem(response.data),
       }),
       providesTags: ["Blogs"],
     }),
 
     addBlog: builder.mutation<IResponse<BlogItem>, FormData>({
       query: (formData) => ({
-        url: "/blogs/add",
+        url: "/blogs",
         method: "POST",
         body: formData,
+      }),
+      transformResponse: (response: {
+        success: boolean;
+        message: string;
+        data: Record<string, unknown>;
+      }): IResponse<BlogItem> => ({
+        success: response.success,
+        message: response.message,
+        data: normalizeBlogItem(response.data),
       }),
       invalidatesTags: ["Blogs"],
     }),
@@ -62,26 +126,28 @@ export const blogEndpoints = api.injectEndpoints({
         method: "PUT",
         body: formData,
       }),
+      transformResponse: (response: {
+        success: boolean;
+        message: string;
+        data: Record<string, unknown>;
+      }): IResponse<BlogItem> => ({
+        success: response.success,
+        message: response.message,
+        data: normalizeBlogItem(response.data),
+      }),
       invalidatesTags: ["Blogs"],
     }),
 
-    deleteBlogById: builder.mutation<IResponse<{ blog_id: string }>, { id: string }>({
+    deleteBlogById: builder.mutation<
+      IResponse<{ deletedId: string }>,
+      { id: string }
+    >({
       query: ({ id }) => ({
-        url: `/blogs/delete/${id}`,
+        url: `/blogs/${id}`,
         method: "DELETE",
       }),
       invalidatesTags: ["Blogs"],
     }),
-
-    bulkDeleteBlogs: builder.mutation<void, BulkDeletePayload>({
-      query: (body) => ({
-        url: "/blogs/bulk",
-        method: "DELETE",
-        body,
-      }),
-      invalidatesTags: ["Blogs"],
-    }),
-
   }),
 });
 
@@ -93,5 +159,4 @@ export const {
   useAddBlogMutation,
   useUpdateBlogMutation,
   useDeleteBlogByIdMutation,
-  useBulkDeleteBlogsMutation,
 } = blogEndpoints;

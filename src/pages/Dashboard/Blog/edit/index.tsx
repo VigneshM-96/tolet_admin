@@ -5,53 +5,51 @@ import { useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 export default function EditBlogPage() {
-   const navigate = useNavigate();
-   const params = useParams();
+  const navigate = useNavigate();
+  const params = useParams();
 
-   const blogId = String(params?.id || "");
+  const blogId = String(params?.id || "");
 
-   const {
-      data: blogResponse,
-      isLoading,
-      isFetching,
-      isError,
-   } = useGetBlogByIdQuery(
-      { id: blogId },
-      { skip: !blogId },
-   );
+  const {
+    data: blogResponse,
+    isLoading,
+    isFetching,
+    isError,
+  } = useGetBlogByIdQuery({ id: blogId }, { skip: !blogId });
 
-   const initialData = useMemo(() => {
-      const blog = blogResponse?.data;
-      if (!blog) return undefined;
+  const initialData = useMemo(() => {
+    const blog = blogResponse?.data;
+    if (!blog) return undefined;
 
-      return {
-         id: blog.id,
-         title: blog.title,
-         content: blog.content,
-         url: blog.url,
-         imageUrl: blog.image,
-         category: blog.category,
-      };
-   }, [blogResponse]);
+    return {
+      id: blog.id,
+      blogTitle: blog.blogTitle,
+      description: blog.description,
+      blogUrl: blog.blogUrl ?? "",
+      coverImg: blog.coverImg,
+      category: blog.category ?? "",
+      metaDescription: blog.metaDescription ?? "",
+    };
+  }, [blogResponse]);
 
-   if (isLoading || isFetching) {
-      return <TableSkeleton />;
-   }
+  if (isLoading || isFetching) {
+    return <TableSkeleton />;
+  }
 
-   if (isError || !initialData) {
-      return (
-         <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-600">
-            Failed to load blog details.
-         </div>
-      );
-   }
+  if (isError || !initialData) {
+    return (
+      <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-600">
+        Failed to load blog details.
+      </div>
+    );
+  }
 
-   return (
-      <BlogForm
-         mode="edit"
-         initialData={initialData}
-         onCancel={() => navigate(-1)}
-         onSuccess={() => navigate(`/dashboard/blogs`)}
-      />
-   );
+  return (
+    <BlogForm
+      mode="edit"
+      initialData={initialData}
+      onCancel={() => navigate(-1)}
+      onSuccess={() => navigate("/dashboard/blogs")}
+    />
+  );
 }

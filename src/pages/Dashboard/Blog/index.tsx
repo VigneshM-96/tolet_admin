@@ -1,38 +1,25 @@
-import { ConfirmModal } from "@/components/confirm-modal";
 import { DataTable } from "@/components/data-table";
 import { TableSkeleton } from "@/components/table-loader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, Search, Trash } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-
-import { useToast } from "@/utils/use-toast";
-import { getColumns } from "./_components/columns";
-import {
-  useBulkDeleteBlogsMutation,
-  useGetAllBlogsQuery,
-} from "@/redux/store/endpoints/blogEndpoints";
+import { useGetAllBlogsQuery } from "@/redux/store/endpoints/blogEndpoints";
+import { Plus, Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { getColumns } from "./_components/columns";
 
 const AllBlogs = () => {
-  const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({});
-  const [selectAllMode, setSelectAllMode] = useState(false);
-  const [excludedIds, setExcludedIds] = useState<Set<string>>(new Set());
   const [page, setPage] = useState<number>(1);
   const [searchInput, setSearchInput] = useState<string>("");
   const [search, setSearch] = useState<string>("");
-  const [openBulkDeleteConfirm, setOpenBulkDeleteConfirm] = useState(false);
-  const [bulkDeleting, setBulkDeleting] = useState(false);
-
-  const { toast } = useToast();
 
   useEffect(() => {
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       setPage(1);
       setSearch(searchInput.trim());
     }, 300);
 
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [searchInput]);
 
   const queryArgs = useMemo(
@@ -50,102 +37,9 @@ const AllBlogs = () => {
     isError,
   } = useGetAllBlogsQuery(queryArgs);
 
-  const [bulkDeleteBlogs] = useBulkDeleteBlogsMutation();
-
   const pagination = blogsResponse?.pagination;
   const blogs = useMemo(() => blogsResponse?.data || [], [blogsResponse?.data]);
-  const total = pagination?.total ?? 0;
-
-  const effectiveRowSelection = useMemo(() => {
-    if (!selectAllMode) return rowSelection;
-
-    const selection: Record<string, boolean> = {};
-    for (const item of blogs) {
-      if (!excludedIds.has(item.id)) {
-        selection[item.id] = true;
-      }
-    }
-    return selection;
-  }, [selectAllMode, excludedIds, blogs, rowSelection]);
-
-  const selectedCount = selectAllMode
-    ? total - excludedIds.size
-    : Object.keys(rowSelection).length;
-
-  const handleSelectAll = useCallback(() => {
-    setSelectAllMode(true);
-    setExcludedIds(new Set());
-    setRowSelection({});
-  }, []);
-
-  const handleClearSelection = useCallback(() => {
-    setSelectAllMode(false);
-    setExcludedIds(new Set());
-    setRowSelection({});
-  }, []);
-
-  const handleRowSelectionChange = useCallback(
-    (
-      updaterOrValue:
-        | Record<string, boolean>
-        | ((old: Record<string, boolean>) => Record<string, boolean>),
-    ) => {
-      if (!selectAllMode) {
-        setRowSelection(updaterOrValue);
-        return;
-      }
-
-      const newSelection =
-        typeof updaterOrValue === "function"
-          ? updaterOrValue(effectiveRowSelection)
-          : updaterOrValue;
-
-      setExcludedIds((prev) => {
-        const next = new Set(prev);
-
-        for (const item of blogs) {
-          const wasSelected = !prev.has(item.id);
-          const isNowSelected = !!newSelection[item.id];
-
-          if (wasSelected && !isNowSelected) next.add(item.id);
-          else if (!wasSelected && isNowSelected) next.delete(item.id);
-        }
-
-        return next;
-      });
-    },
-    [selectAllMode, effectiveRowSelection, blogs],
-  );
-
-  const handleBulkDelete = async () => {
-    if (!selectedCount) return;
-
-    try {
-      setBulkDeleting(true);
-
-      await bulkDeleteBlogs({
-        ids: selectAllMode ? [] : Object.keys(rowSelection),
-        excludedIds: selectAllMode ? Array.from(excludedIds) : [],
-        isAllSelected: selectAllMode,
-      }).unwrap();
-
-      toast({
-        title: "Blogs deleted successfully!",
-        type: "success",
-      });
-
-      handleClearSelection();
-      setOpenBulkDeleteConfirm(false);
-    } catch (error) {
-      console.error("Bulk delete blogs failed:", error);
-      toast({
-        title: "Failed to delete blogs",
-        type: "error",
-      });
-    } finally {
-      setBulkDeleting(false);
-    }
-  };
+  const columns = useMemo(() => getColumns(), []);
 
   const handlePageChange = (nextPage: number) => {
     setPage((prev) => {
@@ -156,17 +50,12 @@ const AllBlogs = () => {
     });
   };
 
-  const columns = useMemo(
-    () => getColumns(handleSelectAll, handleClearSelection),
-    [handleSelectAll, handleClearSelection],
-  );
-
   return (
     <div className="w-full space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="text-2xl font-semibold shrink-0">All Blogs</h2>
+        <h2 className="shrink-0 text-2xl font-semibold">All Blogs</h2>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 w-full sm:w-auto">
+        <div className="flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:items-center sm:gap-4">
           <div className="relative w-full sm:w-96">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
             <Input
@@ -177,20 +66,8 @@ const AllBlogs = () => {
             />
           </div>
 
-          {
-            selectedCount > 0 &&
-            <Button
-              variant="destructive"
-              disabled={selectedCount === 0}
-              onClick={() => setOpenBulkDeleteConfirm(true)}
-              className="w-full sm:w-auto whitespace-nowrap"
-            >
-              <Trash className="mr-2 h-4 w-4" />
-              Delete Selected ({selectedCount})
-            </Button>
-          }
           <Link to="/dashboard/blogs/add" className="w-full sm:w-auto">
-            <Button className="flex w-full sm:w-auto items-center gap-2">
+            <Button className="flex w-full items-center gap-2 sm:w-auto">
               <Plus className="h-4 w-4" />
               Add Blog
             </Button>
@@ -209,26 +86,12 @@ const AllBlogs = () => {
           columns={columns}
           data={blogs}
           getRowId={(row) => row.id}
-          rowSelection={effectiveRowSelection}
-          onRowSelectionChange={handleRowSelectionChange}
           pagination={pagination}
           page={page}
           onPageChange={handlePageChange}
-          isFetching={isFetching || bulkDeleting}
+          isFetching={isFetching}
         />
       )}
-
-      <ConfirmModal
-        open={openBulkDeleteConfirm}
-        onOpenChange={setOpenBulkDeleteConfirm}
-        tone="danger"
-        loading={bulkDeleting}
-        title={`Delete ${selectedCount} Blog${selectedCount > 1 ? "s" : ""}?`}
-        description="This action cannot be undone."
-        confirmText="Delete"
-        cancelText="Cancel"
-        onConfirm={handleBulkDelete}
-      />
     </div>
   );
 };

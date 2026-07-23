@@ -37,7 +37,7 @@ const ActionCell = ({ blog }: ActionCellProps) => {
     }
   };
 
-  const blogTitle = blog.title || "this blog";
+  const blogTitle = blog.blogTitle || "this blog";
 
   return (
     <>

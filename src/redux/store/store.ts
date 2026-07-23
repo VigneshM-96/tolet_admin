@@ -1,6 +1,7 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { api } from "../api/api";
 import userReducer from '@/redux/api/authSlice'
+import "@/redux/store/endpoints/blogEndpoints";
 export type RootState = ReturnType<typeof store.getState>;
 
 const store = configureStore({
