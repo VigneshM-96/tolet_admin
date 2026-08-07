@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   useGetPropertiesQuery,
   useGetPropertyByIdQuery,
@@ -24,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import {
   Loader2,
   CheckCircle,
@@ -152,8 +154,12 @@ function DetailSection({
 }
 
 export default function PropertiesPage() {
+  const [searchParams] = useSearchParams();
   const [page, setPage] = useState(1);
-  const [statusFilter, setStatusFilter] = useState<PropertyStatus | "">("");
+  const [statusFilter, setStatusFilter] = useState<PropertyStatus | "">(() => {
+    const s = searchParams.get("status");
+    return PROPERTY_STATUSES.includes(s as PropertyStatus) ? (s as PropertyStatus) : "";
+  });
   const [search, setSearch] = useState("");
   const [viewPropertyId, setViewPropertyId] = useState<string | null>(null);
   const [viewStatus, setViewStatus] = useState<PropertyStatus>("pending");
@@ -346,6 +352,7 @@ export default function PropertiesPage() {
             <table className="w-full text-sm">
               <thead className="border-b border-gray-200 bg-gray-50">
                 <tr>
+                  <th className="px-4 py-3 text-left font-medium">ID</th>
                   <th className="px-4 py-3 text-left font-medium">Property</th>
                   <th className="px-4 py-3 text-left font-medium">Owner</th>
                   <th className="px-4 py-3 text-left font-medium">City</th>
@@ -357,13 +364,26 @@ export default function PropertiesPage() {
               <tbody className="divide-y divide-gray-200">
                 {properties.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-gray-500">
+                    <td colSpan={7} className="px-4 py-10 text-center text-gray-500">
                       No properties found
                     </td>
                   </tr>
                 ) : (
                   properties.map((property) => (
                     <tr key={property._id} className="hover:bg-gray-50">
+                      <td className="px-4 py-3">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              className="inline-flex items-center rounded-md bg-gray-100 px-2 py-1 font-mono text-xs text-gray-600 transition-colors hover:bg-gray-200"
+                            >
+                              {property._id.slice(0, 6)}…
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent className="font-mono">{property._id}</TooltipContent>
+                        </Tooltip>
+                      </td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-gray-900">{property.title}</div>
                         <div className="text-xs text-gray-500">

@@ -165,6 +165,51 @@ export interface Payment {
   } | null;
 }
 
+export interface PaymentPartyRef {
+  _id: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  role: string | null;
+  isChannelPartner?: boolean;
+}
+
+export interface PaymentPropertyRef {
+  _id: string;
+  propertyType?: string | null;
+  apartmentType?: string | null;
+  locality?: string | null;
+  city?: string | null;
+  state?: string | null;
+  bedRoomCount?: number | null;
+  occupancy?: string | null;
+  monthlyRent?: number | null;
+  /** Property owner (landlord/broker) */
+  user?: PaymentPartyRef | null;
+}
+
+export interface PaymentDetail {
+  _id: string;
+  status: PaymentStatus;
+  gateway: string;
+  orderId: string;
+  paymentId: string | null;
+  amount: number;
+  currency: string;
+  paymentMethod: string | null;
+  paidAt: string | null;
+  failedAt: string | null;
+  failureReason: string | null;
+  refundId: string | null;
+  refundedAmount: number | null;
+  receipt: string | null;
+  notes?: Record<string, unknown> | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  user: PaymentPartyRef | null;
+  property: PaymentPropertyRef | null;
+}
+
 export interface PaymentListParams {
   status?: PaymentStatus;
   search?: string;
@@ -375,9 +420,9 @@ export const api = createApi({
       providesTags: ["Payments"],
     }),
 
-    getPaymentById: builder.query<Record<string, unknown>, string>({
+    getPaymentById: builder.query<PaymentDetail, string>({
       query: (id) => `/admin/payment/${id}`,
-      transformResponse: (response: { success: boolean; data: Record<string, unknown> }) =>
+      transformResponse: (response: { success: boolean; data: PaymentDetail }) =>
         response.data,
       providesTags: (_result, _error, id) => [{ type: "Payments", id }],
     }),

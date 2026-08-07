@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   useGetPaymentsQuery,
+  useGetPaymentByIdQuery,
   useRefundPaymentMutation,
   useSyncPaymentMutation,
   useDeletePaymentMutation,
@@ -22,6 +23,7 @@ import {
   Trash2,
   RotateCcw,
   RefreshCcw,
+  Eye,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -77,6 +79,39 @@ function canRefund(status: PaymentStatus) {
   return status === "paid" || status === "partially_refunded";
 }
 
+function titleCase(value?: string | null) {
+  if (!value) return "—";
+  return value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function DetailSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="rounded-lg border border-gray-200 p-4">
+      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">{title}</h3>
+      <div className="divide-y divide-gray-100">{children}</div>
+    </div>
+  );
+}
+
+function DetailField({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string;
+  value: ReactNode;
+  mono?: boolean;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-1.5">
+      <span className="shrink-0 text-xs font-medium text-gray-500">{label}</span>
+      <span className={`break-all text-right text-sm text-gray-900 ${mono ? "font-mono text-xs" : ""}`}>
+        {value}
+      </span>
+    </div>
+  );
+}
+
 export default function PaymentsPage() {
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<PaymentStatus | "">("");
@@ -86,6 +121,12 @@ export default function PaymentsPage() {
     payment: null,
     partialAmountInr: "",
   });
+  const [viewPayment, setViewPayment] = useState<Payment | null>(null);
+
+  const { data: viewDetail, isFetching: viewLoading } = useGetPaymentByIdQuery(
+    viewPayment?._id ?? "",
+    { skip: !viewPayment },
+  );
 
   const { data: payments = [], isLoading, isFetching, error, refetch } = useGetPaymentsQuery({
     status: statusFilter || undefined,
@@ -261,6 +302,14 @@ export default function PaymentsPage() {
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
+                            title="View details"
+                            onClick={() => setViewPayment(payment)}
+                            className="rounded p-1.5 text-gray-600 hover:bg-gray-100"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
                             title="Sync from Razorpay"
                             disabled={busy}
                             onClick={() => handleSync(payment._id)}
@@ -370,6 +419,124 @@ export default function PaymentsPage() {
                   {refundState.isLoading ? "Processing..." : "Full Refund"}
                 </Button>
               </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* View details modal */}
+      <Dialog
+        open={!!viewPayment}
+        onOpenChange={(open) => {
+          if (!open) setViewPayment(null);
+        }}
+      >
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Payment Details</DialogTitle>
+          </DialogHeader>
+
+          {viewPayment && (
+            <div className="space-y-4">
+              {/* Amount + status header */}
+              <div className="flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 p-4">
+                <div>
+                  <p className="text-2xl font-bold text-gray-900">
+                    ₹{viewPayment.amountInr.toLocaleString("en-IN")}
+                  </p>
+                  <p className="text-xs text-gray-500">
+                    {viewPayment.gateway} · {viewPayment.currency}
+                  </p>
+                </div>
+                <span
+                  className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ${getStatusColor(viewPayment.status)}`}
+                >
+                  {titleCase(viewPayment.status)}
+                </span>
+              </div>
+
+              <DetailSection title="Transaction">
+                <DetailField label="Order ID" value={viewPayment.orderId} mono />
+                <DetailField label="Payment ID" value={viewPayment.paymentId ?? "—"} mono />
+                <DetailField
+                  label="Method"
+                  value={titleCase(viewDetail?.paymentMethod ?? viewPayment.paymentMethod)}
+                />
+                <DetailField label="Paid At" value={formatDate(viewPayment.paidAt)} />
+                <DetailField label="Created" value={formatDate(viewPayment.createdAt)} />
+                {viewDetail?.receipt && (
+                  <DetailField label="Receipt" value={viewDetail.receipt} mono />
+                )}
+                {viewDetail?.refundId && (
+                  <DetailField label="Refund ID" value={viewDetail.refundId} mono />
+                )}
+                {viewDetail?.refundedAmount ? (
+                  <DetailField
+                    label="Refunded"
+                    value={`₹${(viewDetail.refundedAmount / 100).toLocaleString("en-IN")}`}
+                  />
+                ) : null}
+                {viewDetail?.failureReason && (
+                  <DetailField label="Failure Reason" value={viewDetail.failureReason} />
+                )}
+              </DetailSection>
+
+              <DetailSection title="Paid By (Tenant)">
+                <DetailField label="Name" value={viewPayment.user?.name ?? "—"} />
+                <DetailField label="Email" value={viewPayment.user?.email ?? "—"} />
+                <DetailField label="Phone" value={viewPayment.user?.phone ?? "—"} />
+                <DetailField label="Role" value={titleCase(viewPayment.user?.role)} />
+              </DetailSection>
+
+              <DetailSection title="Property">
+                <DetailField label="Listing" value={viewPayment.propertyTitle ?? "—"} />
+                <DetailField label="Type" value={titleCase(viewDetail?.property?.propertyType)} />
+                <DetailField
+                  label="Location"
+                  value={
+                    [
+                      viewDetail?.property?.locality,
+                      viewDetail?.property?.city,
+                      viewDetail?.property?.state,
+                    ]
+                      .filter(Boolean)
+                      .join(", ") ||
+                    viewPayment.propertyCity ||
+                    "—"
+                  }
+                />
+                {viewDetail?.property?.monthlyRent != null && (
+                  <DetailField
+                    label="Monthly Rent"
+                    value={`₹${viewDetail.property.monthlyRent.toLocaleString("en-IN")}`}
+                  />
+                )}
+                <DetailField label="Property ID" value={viewPayment.propertyId ?? "—"} mono />
+              </DetailSection>
+
+              <DetailSection title="Property Owner">
+                {viewLoading && !viewDetail ? (
+                  <div className="flex items-center gap-2 py-2 text-sm text-gray-400">
+                    <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+                  </div>
+                ) : viewDetail?.property?.user ? (
+                  <>
+                    <DetailField label="Name" value={viewDetail.property.user.name ?? "—"} />
+                    <DetailField label="Email" value={viewDetail.property.user.email ?? "—"} />
+                    <DetailField label="Phone" value={viewDetail.property.user.phone ?? "—"} />
+                    <DetailField
+                      label="Role"
+                      value={
+                        viewDetail.property.user.isChannelPartner
+                          ? "Channel Partner"
+                          : titleCase(viewDetail.property.user.role)
+                      }
+                    />
+                  </>
+                ) : (
+                  <p className="py-2 text-sm text-gray-400">Owner information unavailable.</p>
+                )}
+              </DetailSection>
             </div>
           )}
         </DialogContent>

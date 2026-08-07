@@ -3,7 +3,7 @@ import BlogForm from "../_components/blog-form";
 
 export default function AddBlogPage() {
    const navigate = useNavigate();
-//#endregion
+//te
    return (
       <BlogForm
          mode="create"

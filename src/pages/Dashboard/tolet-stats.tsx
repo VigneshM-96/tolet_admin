@@ -6,6 +6,7 @@ import {
   useGetPaymentsChartQuery,
   useGetPropertiesChartQuery,
 } from "@/redux/api/api";
+import { ROUTES } from "@/routes/paths";
 import { DashboardTrendChart } from "./components/dashboard-trend-chart";
 import { StatCard } from "./components/stat-card";
 
@@ -36,21 +37,25 @@ export function ToletDashboardStats() {
       title: "Total Users",
       value: summary?.totalUsers ?? 0,
       icon: <Users className="h-5 w-5" />,
+      to: ROUTES.USERS,
     },
     {
       title: "Total Properties",
       value: summary?.totalProperties ?? 0,
       icon: <Home className="h-5 w-5" />,
+      to: ROUTES.PROPERTIES,
     },
     {
       title: "Total Payments",
       value: summary?.totalPayments ?? 0,
       icon: <CreditCard className="h-5 w-5" />,
+      to: ROUTES.PAYMENTS,
     },
     {
       title: "Pending Approvals",
       value: summary?.pendingApprovals ?? 0,
       icon: <Building2 className="h-5 w-5" />,
+      to: `${ROUTES.PROPERTIES}?status=pending`,
     },
   ];
 
@@ -70,6 +75,7 @@ export function ToletDashboardStats() {
             title={item.title}
             value={item.value}
             icon={item.icon}
+            to={item.to}
             isLoading={summaryLoading}
             error={summaryError}
           />

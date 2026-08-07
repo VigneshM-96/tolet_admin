@@ -97,7 +97,15 @@ export function DashboardTrendChart({
               <XAxis
                 dataKey="label"
                 tick={{ fontSize: 11, fill: "#6b7280" }}
+                tickFormatter={(value: string) =>
+                  period === "year"
+                    ? String(value).replace(/\s(\d{2})(\d{2})$/, " '$2")
+                    : value
+                }
                 interval={period === "month" ? 4 : 0}
+                angle={period === "year" ? -35 : 0}
+                textAnchor={period === "year" ? "end" : "middle"}
+                height={period === "year" ? 56 : 30}
                 axisLine={false}
                 tickLine={false}
               />
