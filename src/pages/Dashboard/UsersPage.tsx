@@ -32,6 +32,9 @@ import {
   CheckCircle2,
   XCircle,
   ExternalLink,
+  FileText,
+  Maximize2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -60,6 +63,28 @@ function formatDate(value: string | null | undefined) {
 }
 
 
+/** "aadhaar" -> "Aadhaar". Falls back to the raw value for anything unmapped. */
+const KYC_TYPE_LABELS: Record<string, string> = {
+  aadhaar: "Aadhaar",
+  pan: "PAN Card",
+  passport: "Passport",
+  driving_license: "Driving Licence",
+  voter_id: "Voter ID",
+};
+
+/** dob is a bare "YYYY-MM-DD" — parsed piecewise so no timezone can shift the day. */
+function formatDob(value: string | null | undefined) {
+  if (!value) return "—";
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return value;
+  return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 function getStatusColor(status: UserStatus) {
   return status === "Active"
     ? "bg-green-100 text-green-800"
@@ -75,15 +100,22 @@ function getRoleColor(role: UserRole) {
   return colors[role];
 }
 
+/** Toggle rows in Manage User read green when on, red when off. */
+function toggleRowClass(on: boolean) {
+  return `flex items-center justify-between rounded-lg border px-3 py-2 transition-colors ${
+    on ? "border-green-200 bg-green-50" : "border-red-200 bg-red-50"
+  }`;
+}
+
 function BoolBadge({ value, trueLabel, falseLabel }: { value: boolean; trueLabel: string; falseLabel: string }) {
   return value ? (
-    <span className="inline-flex items-center gap-1 text-green-700">
-      <CheckCircle2 className="h-4 w-4" />
+    <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">
+      <CheckCircle2 className="h-3.5 w-3.5" />
       {trueLabel}
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1 text-gray-500">
-      <XCircle className="h-4 w-4" />
+    <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">
+      <XCircle className="h-3.5 w-3.5" />
       {falseLabel}
     </span>
   );
@@ -103,35 +135,165 @@ function DetailRow({ label, value }: { label: string; value?: string | number | 
 function DetailSection({
   title,
   children,
+  tone = "positive",
 }: {
   title: string;
   children: React.ReactNode;
+  /** "negative" turns the panel red — used when the section needs attention. */
+  tone?: "positive" | "negative";
 }) {
   return (
-    <section className="rounded-lg border border-gray-200 bg-gray-50 p-4">
+    <section
+      className={
+        tone === "negative"
+          ? "rounded-lg border border-red-200 bg-red-50 p-4"
+          : "rounded-lg border border-green-200 bg-green-50 p-4"
+      }
+    >
       <h3 className="mb-3 text-sm font-semibold text-gray-900">{title}</h3>
       <dl className="space-y-2">{children}</dl>
     </section>
   );
 }
 
-function DocumentLink({ label, url }: { label: string; url?: string | null }) {
+type PreviewTarget = { label: string; url: string };
+
+/** Cloudinary keeps the extension, so the type is readable straight off the URL. */
+function isPdfUrl(url: string) {
+  return /\.pdf(\?|$)/i.test(url);
+}
+
+/**
+ * A thumbnail of the document rather than a link off to another tab. Clicking it
+ * opens the lightbox over the detail dialog.
+ */
+function DocumentPreview({
+  label,
+  url,
+  onOpen,
+}: {
+  label: string;
+  url?: string | null;
+  onOpen: (target: PreviewTarget) => void;
+}) {
+  // Declared before the early return so the hook order stays stable across renders.
+  const [broken, setBroken] = useState(false);
+
   if (!url) return null;
 
+  const renderAsImage = !isPdfUrl(url) && !broken;
+
   return (
-    <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</dt>
-      <dd className="sm:max-w-[65%] sm:text-right">
-        <a
-          href={url}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 text-sm text-[#0b8be0] hover:underline"
+      <dd className="sm:text-right">
+        <button
+          type="button"
+          onClick={() => onOpen({ label, url })}
+          title={`View ${label}`}
+          className="group relative block overflow-hidden rounded-md border border-gray-200 bg-white transition-colors hover:border-[#0b8be0]"
         >
-          View file
-          <ExternalLink className="h-3.5 w-3.5" />
-        </a>
+          {renderAsImage ? (
+            <img
+              src={url}
+              alt={label}
+              loading="lazy"
+              // Covers extensionless or non-image URLs that slipped past isPdfUrl.
+              onError={() => setBroken(true)}
+              className="h-16 w-24 object-cover"
+            />
+          ) : (
+            <span className="flex h-16 w-24 flex-col items-center justify-center gap-1 bg-gray-50 text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+              <FileText className="h-5 w-5 text-gray-400" />
+              {isPdfUrl(url) ? "PDF" : "File"}
+            </span>
+          )}
+          <span className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100">
+            <Maximize2 className="h-4 w-4 text-white" />
+          </span>
+        </button>
       </dd>
+    </div>
+  );
+}
+
+/** Full-size view. A plain overlay rather than a nested Dialog, which would fight
+ *  the detail dialog for focus and scroll lock. */
+function DocumentLightbox({
+  target,
+  onClose,
+}: {
+  target: PreviewTarget | null;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    if (!target) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();   // otherwise the detail dialog closes underneath
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [target, onClose]);
+
+  if (!target) return null;
+
+  const pdf = isPdfUrl(target.url);
+
+  // `pointer-events-auto` below is load-bearing. A modal Radix dialog sets
+  // `pointer-events: none` on <body> and re-enables it only on its own layer. This
+  // overlay is a descendant of <body> but not of that layer, so without it every
+  // click lands on the dialog underneath instead of the close button.
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={target.label}
+      onClick={onClose}
+      className="pointer-events-auto fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/80 p-4"
+    >
+      <div className="mb-3 flex w-full max-w-4xl items-center justify-between gap-4">
+        <p className="truncate text-sm font-medium text-white">{target.label}</p>
+        <div className="flex items-center gap-3">
+          <a
+            href={target.url}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex items-center gap-1 text-xs text-white/70 hover:text-white"
+          >
+            Open original
+            <ExternalLink className="h-3 w-3" />
+          </a>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close preview"
+            className="rounded-full p-1.5 text-white/80 transition-colors hover:bg-white/15 hover:text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Stop propagation so clicking the document itself does not dismiss. */}
+      <div onClick={(e) => e.stopPropagation()} className="w-full max-w-4xl">
+        {pdf ? (
+          <iframe
+            src={target.url}
+            title={target.label}
+            className="h-[80vh] w-full rounded-lg border-0 bg-white"
+          />
+        ) : (
+          <img
+            src={target.url}
+            alt={target.label}
+            className="mx-auto max-h-[80vh] w-auto max-w-full rounded-lg bg-white object-contain"
+          />
+        )}
+      </div>
     </div>
   );
 }
@@ -146,6 +308,8 @@ export default function UsersPage() {
   const [viewRole, setViewRole] = useState<UserRole>("tenant");
   const [viewApproved, setViewApproved] = useState(false);
   const [viewChannelPartner, setViewChannelPartner] = useState(false);
+  const [viewKycVerified, setViewKycVerified] = useState(false);
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
 
   const { data: users = [], isLoading, isFetching, error, refetch } = useGetUsersQuery({
     status: statusFilter || undefined,
@@ -172,6 +336,7 @@ export default function UsersPage() {
       setViewRole(userDetail.role);
       setViewApproved(userDetail.isApproved);
       setViewChannelPartner(userDetail.isChannelPartner);
+      setViewKycVerified(Boolean(userDetail.kycVerified));
     }
   }, [userDetail]);
 
@@ -181,6 +346,7 @@ export default function UsersPage() {
     setViewRole(user.role);
     setViewApproved(user.isApproved);
     setViewChannelPartner(user.isChannelPartner);
+    setViewKycVerified(Boolean(user.kycVerified));
   };
 
   const closeViewModal = () => {
@@ -189,6 +355,8 @@ export default function UsersPage() {
     setViewRole("tenant");
     setViewApproved(false);
     setViewChannelPartner(false);
+    setViewKycVerified(false);
+    setPreview(null);
   };
 
   const handleUpdateUser = async (overrides?: Partial<{
@@ -196,6 +364,7 @@ export default function UsersPage() {
     role: UserRole;
     isApproved: boolean;
     isChannelPartner: boolean;
+    kycVerified: boolean;
   }>) => {
     if (!viewUserId) return;
 
@@ -204,6 +373,7 @@ export default function UsersPage() {
       role: overrides?.role ?? viewRole,
       isApproved: overrides?.isApproved ?? viewApproved,
       isChannelPartner: overrides?.isChannelPartner ?? viewChannelPartner,
+      kycVerified: overrides?.kycVerified ?? viewKycVerified,
     };
 
     try {
@@ -216,6 +386,7 @@ export default function UsersPage() {
       if (overrides?.isChannelPartner !== undefined) {
         setViewChannelPartner(overrides.isChannelPartner);
       }
+      if (overrides?.kycVerified !== undefined) setViewKycVerified(overrides.kycVerified);
     } catch (err) {
       toast.error(getApiErrorMessage(err));
     }
@@ -323,6 +494,7 @@ export default function UsersPage() {
                   <th className="px-4 py-3 text-left font-medium">Role</th>
                   <th className="px-4 py-3 text-left font-medium">Status</th>
                   <th className="px-4 py-3 text-left font-medium">Verified</th>
+                  <th className="px-4 py-3 text-left font-medium">KYC</th>
                   <th className="px-4 py-3 text-left font-medium">Joined</th>
                   <th className="px-4 py-3 text-left font-medium">Actions</th>
                 </tr>
@@ -330,7 +502,7 @@ export default function UsersPage() {
               <tbody className="divide-y divide-gray-200">
                 {users.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-10 text-center text-gray-500">
+                    <td colSpan={8} className="px-4 py-10 text-center text-gray-500">
                       No users found
                     </td>
                   </tr>
@@ -369,6 +541,21 @@ export default function UsersPage() {
                           <CheckCircle2 className="h-4 w-4 text-green-600" />
                         ) : (
                           <XCircle className="h-4 w-4 text-gray-400" />
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {user.kycVerified ? (
+                          <span className="inline-flex rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-medium text-green-700">
+                            Verified
+                          </span>
+                        ) : user.reffrenceId ? (
+                          <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-700">
+                            In review
+                          </span>
+                        ) : (
+                          <span className="inline-flex rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-500">
+                            Not submitted
+                          </span>
                         )}
                       </td>
                       <td className="px-4 py-3 text-xs text-gray-600">
@@ -422,7 +609,19 @@ export default function UsersPage() {
           if (!open) closeViewModal();
         }}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto max-w-[calc(100%-2rem)] sm:max-w-3xl">
+        {/* The lightbox is mounted outside this content (it has to sit above the
+            dialog), so Radix counts every click on it as an outside click and would
+            dismiss the whole detail dialog. While a document is open, swallow the
+            dismissal — the lightbox closes itself and its own Escape handler runs. */}
+        <DialogContent
+          className="max-h-[90vh] overflow-y-auto max-w-[calc(100%-2rem)] sm:max-w-3xl"
+          onInteractOutside={(e) => {
+            if (preview) e.preventDefault();
+          }}
+          onEscapeKeyDown={(e) => {
+            if (preview) e.preventDefault();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>User Details</DialogTitle>
           </DialogHeader>
@@ -464,6 +663,8 @@ export default function UsersPage() {
                   <DetailRow label="Name" value={userDetail.name} />
                   <DetailRow label="Email" value={userDetail.email} />
                   <DetailRow label="Phone" value={userDetail.phone} />
+                  <DetailRow label="Date of Birth" value={userDetail.dob ? formatDob(userDetail.dob) : null} />
+                  <DetailRow label="Address" value={userDetail.address} />
                   <DetailRow label="Joined" value={formatDate(userDetail.createdAt)} />
                   <DetailRow label="Last Updated" value={formatDate(userDetail.updatedAt)} />
                 </DetailSection>
@@ -515,16 +716,40 @@ export default function UsersPage() {
                     <DetailRow label="RERA Number" value={userDetail.reraNum} />
                     <DetailRow label="Serving Area" value={userDetail.servingArea} />
                     <DetailRow label="Postal Code" value={userDetail.postalCode} />
-                    <DocumentLink label="Registration File" url={userDetail.file} />
+                    <DocumentPreview label="Registration File" url={userDetail.file} onOpen={setPreview} />
                   </DetailSection>
                 )}
 
-                {(userDetail.idFront || userDetail.idBack) && (
-                  <DetailSection title="Identity Documents">
-                    <DocumentLink label="ID Front" url={userDetail.idFront} />
-                    <DocumentLink label="ID Back" url={userDetail.idBack} />
-                  </DetailSection>
-                )}
+                {/* Always rendered, so an admin can see at a glance that nothing
+                    has been submitted rather than the section simply vanishing. */}
+                <DetailSection title="KYC" tone={userDetail.kycVerified ? "positive" : "negative"}>
+                  <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                    <dt className="text-xs font-medium uppercase tracking-wide text-gray-500">
+                      KYC Verified
+                    </dt>
+                    <dd className="text-sm sm:text-right">
+                      <BoolBadge
+                        value={Boolean(userDetail.kycVerified)}
+                        trueLabel="Verified"
+                        falseLabel={userDetail.reffrenceId ? "In review" : "Not submitted"}
+                      />
+                    </dd>
+                  </div>
+                  <DetailRow label="Reference ID" value={userDetail.reffrenceId} />
+                  <DetailRow
+                    label="Document Type"
+                    value={
+                      userDetail.kycType
+                        ? KYC_TYPE_LABELS[userDetail.kycType] ?? userDetail.kycType
+                        : null
+                    }
+                  />
+                  <DocumentPreview label="ID Front" url={userDetail.idFront} onOpen={setPreview} />
+                  <DocumentPreview label="ID Back" url={userDetail.idBack} onOpen={setPreview} />
+                  {!userDetail.idFront && !userDetail.idBack && (
+                    <p className="text-sm text-gray-500">No documents uploaded yet.</p>
+                  )}
+                </DetailSection>
               </div>
 
               <section className="rounded-lg border border-blue-200 bg-blue-50 p-4">
@@ -589,7 +814,7 @@ export default function UsersPage() {
                     </Select>
                   </div>
 
-                  <div className="flex items-center justify-between rounded-lg border border-blue-100 bg-white px-3 py-2">
+                  <div className={toggleRowClass(viewApproved)}>
                     <div>
                       <p className="text-sm font-medium">Approved</p>
                       <p className="text-xs text-gray-500">Allow user on the platform</p>
@@ -598,7 +823,7 @@ export default function UsersPage() {
                   </div>
 
                   {showChannelPartner && (
-                    <div className="flex items-center justify-between rounded-lg border border-blue-100 bg-white px-3 py-2">
+                    <div className={toggleRowClass(viewChannelPartner)}>
                       <div>
                         <p className="text-sm font-medium">Channel Partner</p>
                         <p className="text-xs text-gray-500">Mark as broker/agent partner</p>
@@ -606,6 +831,16 @@ export default function UsersPage() {
                       <Switch checked={viewChannelPartner} onCheckedChange={setViewChannelPartner} />
                     </div>
                   )}
+
+                  <div className={toggleRowClass(viewKycVerified)}>
+                    <div>
+                      <p className="text-sm font-medium">KYC Verified</p>
+                      <p className="text-xs text-gray-500">
+                        Approve the submitted identity documents
+                      </p>
+                    </div>
+                    <Switch checked={viewKycVerified} onCheckedChange={setViewKycVerified} />
+                  </div>
 
                   <DialogFooter className="px-0 pb-0">
                     <Button variant="outline" onClick={closeViewModal}>
@@ -628,6 +863,8 @@ export default function UsersPage() {
           ) : null}
         </DialogContent>
       </Dialog>
+
+      <DocumentLightbox target={preview} onClose={() => setPreview(null)} />
     </div>
   );
 }

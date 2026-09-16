@@ -236,6 +236,12 @@ export interface AppUser {
   isVerified: boolean;
   isApproved: boolean;
   isChannelPartner: boolean;
+  dob: string | null;
+  address: string | null;
+  kycType: string | null;
+  kycVerified: boolean;
+  /** Server-issued, read-only. */
+  reffrenceId: string | null;
   createdAt: string | null;
 }
 
@@ -249,6 +255,12 @@ export interface UserDetail {
   isVerified: boolean;
   isApproved: boolean;
   isChannelPartner: boolean;
+  dob?: string | null;
+  address?: string | null;
+  kycType?: string | null;
+  kycVerified?: boolean;
+  /** Server-issued, read-only. */
+  reffrenceId?: string | null;
   reraNum?: string | null;
   file?: string | null;
   servingArea?: string | null;
@@ -272,7 +284,17 @@ export interface UpdateUserPayload {
   isApproved?: boolean;
   role?: UserRole;
   isChannelPartner?: boolean;
+  /** "YYYY-MM-DD", or "" to clear. */
+  dob?: string;
+  /** One of KYC_TYPES, or "" to clear. */
+  kycType?: string;
+  kycVerified?: boolean;
+  address?: string;
+  reraNum?: string;
 }
+
+/** Document types accepted for KYC. Mirrors KYC_TYPES on the server. */
+export const KYC_TYPES = ["aadhaar", "pan", "passport", "driving_license", "voter_id"] as const;
 
 export type AdminRole = "superadmin" | "admin" | "manager";
 
@@ -510,6 +532,11 @@ export const api = createApi({
           isVerified: Boolean(data.isVerified),
           isApproved: Boolean(data.isApproved),
           isChannelPartner: Boolean(data.isChannelPartner),
+          dob: (data.dob as string | null) ?? null,
+          address: (data.address as string | null) ?? null,
+          kycType: (data.kycType as string | null) ?? null,
+          kycVerified: Boolean(data.kycVerified),
+          reffrenceId: (data.reffrenceId as string | null) ?? null,
           reraNum: (data.reraNum as string | null) ?? null,
           file: (data.file as string | null) ?? null,
           servingArea: (data.servingArea as string | null) ?? null,
