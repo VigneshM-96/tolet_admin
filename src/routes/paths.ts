@@ -8,4 +8,5 @@ export const ROUTES = {
   BLOGS: "/dashboard/blogs",
   BLOGS_ADD: "/dashboard/blogs/add",
   BLOGS_EDIT: "/dashboard/blogs/edit/:id",
+  LOGS: "/dashboard/logs",
 } as const;

@@ -333,6 +333,54 @@ export interface DashboardChartResponse<T extends DashboardChartPoint = Dashboar
   data: T[];
 }
 
+// ─── Admin activity logs (superadmin only) ───────────────────────────────────
+
+export interface AdminLogEntry {
+  _id: string;
+  admin?: string | null;
+  adminName?: string | null;
+  adminEmail?: string | null;
+  adminRole?: string | null;
+  action: string;
+  entityType?: string | null;
+  entityId?: string | null;
+  summary?: string | null;
+  method?: string | null;
+  path?: string | null;
+  statusCode?: number | null;
+  success: boolean;
+  meta?: Record<string, unknown> | null;
+  ip?: string | null;
+  userAgent?: string | null;
+  createdAt: string;
+}
+
+export interface AdminLogPage {
+  items: AdminLogEntry[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface AdminLogListParams {
+  adminId?: string;
+  action?: string;
+  entityType?: string;
+  success?: "true" | "false";
+  search?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface AdminLogFilters {
+  actions: string[];
+  entityTypes: string[];
+  admins: { _id: string; name: string | null; email: string | null }[];
+}
+
 export const api = createApi({
   reducerPath: "api",
   baseQuery: baseQueryWithLogout,
@@ -355,6 +403,7 @@ export const api = createApi({
     "Properties",
     "Payments",
     "Admins",
+    "Logs",
   ],
   endpoints: (builder) => ({
     checkTokenExpiry: builder.query<IResponse<ILoginData>, void>({
@@ -680,6 +729,50 @@ export const api = createApi({
       }) => response.data,
       providesTags: ["Dashboard"],
     }),
+    getAdminLogs: builder.query<AdminLogPage, AdminLogListParams>({
+      query: ({ page = 1, limit = 25, ...rest } = {}) => {
+        const qp = new URLSearchParams();
+        for (const [k, v] of Object.entries(rest)) {
+          if (v !== undefined && v !== "") qp.set(k, String(v));
+        }
+        qp.set("page", String(page));
+        qp.set("limit", String(limit));
+        return `/admin/logs?${qp.toString()}`;
+      },
+      transformResponse: (r: { success: boolean; data: AdminLogPage }) => r.data,
+      providesTags: ["Logs"],
+    }),
+
+    getAdminLogFilters: builder.query<AdminLogFilters, void>({
+      query: () => "/admin/logs/filters",
+      transformResponse: (r: { success: boolean; data: AdminLogFilters }) => r.data,
+      providesTags: ["Logs"],
+    }),
+
+    getAdminLogById: builder.query<AdminLogEntry, string>({
+      query: (id) => `/admin/logs/${id}`,
+      transformResponse: (r: { success: boolean; data: AdminLogEntry }) => r.data,
+      providesTags: ["Logs"],
+    }),
+
+    deleteAdminLog: builder.mutation<{ deletedCount: number }, string>({
+      query: (id) => ({ url: `/admin/logs/${id}`, method: "DELETE" }),
+      transformResponse: (r: { success: boolean; data: { deletedCount: number } }) => r.data,
+      // The deletion is itself logged, so the list must refetch to show it.
+      invalidatesTags: ["Logs"],
+    }),
+
+    bulkDeleteAdminLogs: builder.mutation<
+      { requestedCount: number; deletedCount: number; ids: string[] },
+      string[]
+    >({
+      query: (ids) => ({ url: "/admin/logs/bulk", method: "DELETE", body: { ids } }),
+      transformResponse: (r: {
+        success: boolean;
+        data: { requestedCount: number; deletedCount: number; ids: string[] };
+      }) => r.data,
+      invalidatesTags: ["Logs"],
+    }),
   }),
 });
 
@@ -709,6 +802,11 @@ export const {
   useGetDashboardSummaryQuery,
   useGetPropertiesChartQuery,
   useGetPaymentsChartQuery,
+  useGetAdminLogsQuery,
+  useGetAdminLogFiltersQuery,
+  useGetAdminLogByIdQuery,
+  useDeleteAdminLogMutation,
+  useBulkDeleteAdminLogsMutation,
 } = api;
 
 export type { AdminLoginResponse };

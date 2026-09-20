@@ -11,6 +11,7 @@ import PropertiesPage from "@/pages/Dashboard/PropertiesPage";
 import AllBlogs from "@/pages/Dashboard/Blog";
 import AddBlogPage from "@/pages/Dashboard/Blog/add";
 import EditBlogPage from "@/pages/Dashboard/Blog/edit";
+import LogsPage from "@/pages/Dashboard/LogsPage";
 import { ROUTES } from "./paths";
 import ProtectedRoute from "./ProtectedRoute";
 
@@ -49,6 +50,15 @@ export default function AppRoutes() {
             element={
               <ProtectedRoute allowedRoles={["superadmin"]}>
                 <AddBlogPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* The audit trail is superadmin-only, matching the backend route guard. */}
+          <Route
+            path={ROUTES.LOGS}
+            element={
+              <ProtectedRoute allowedRoles={["superadmin"]}>
+                <LogsPage />
               </ProtectedRoute>
             }
           />

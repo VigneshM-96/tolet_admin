@@ -3,6 +3,7 @@ import {
   CreditCard,
   FileText,
   Home,
+  ScrollText,
   SquareTerminal,
   UserCog,
   Users,
@@ -65,6 +66,12 @@ const NAV: NavItem[] = [
     title: "Blogs",
     url: "/dashboard/blogs",
     icon: FileText,
+    roles: ["superadmin"],
+  },
+  {
+    title: "Logs",
+    url: "/dashboard/logs",
+    icon: ScrollText,
     roles: ["superadmin"],
   },
 ];
