@@ -3,7 +3,7 @@ type MiniNotePreviewProps = {
     html: string;
     className?: string;
 };
-
+//logs file updated
 export function MiniNotePreview({ html, className = "" }: MiniNotePreviewProps) {
     return (
         <div
