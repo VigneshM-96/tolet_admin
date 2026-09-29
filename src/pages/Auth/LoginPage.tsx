@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { z } from "zod";
+import { landingPathForRole } from "@/routes/paths";
 
 type ApiErrorPayload = {
     success?: boolean;
@@ -101,7 +102,8 @@ export default function AdminLogin() {
 
             localStorage.setItem("token", data.token);
             dispatch(setUser(data));
-            navigate("/dashboard");
+            // Managers have no dashboard home — send each role to its own landing page.
+            navigate(landingPathForRole(data?.admin?.role));
         } catch (err) {
             setServerError(getErrorMessage(err));
         }

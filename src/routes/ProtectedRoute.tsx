@@ -5,7 +5,7 @@ import {
 } from "@/redux/api/authSlice";
 import { useSelector } from "react-redux";
 import { Navigate } from "react-router-dom";
-import { ROUTES } from "./paths";
+import { ROUTES, landingPathForRole } from "./paths";
 
 interface ProtectedRouteProps {
   allowedRoles?: string[];
@@ -29,7 +29,9 @@ export default function ProtectedRoute({
   }
 
   if (allowedRoles && role && !allowedRoles.includes(role)) {
-    return <Navigate to={ROUTES.DASHBOARD} replace />;
+    // Must be role-aware: sending a manager to the dashboard they cannot open
+    // would bounce them back here and loop forever.
+    return <Navigate to={landingPathForRole(role)} replace />;
   }
 
   return <>{children}</>;

@@ -36,7 +36,7 @@ const NAV: NavItem[] = [
     title: "Dashboard",
     url: "/dashboard",
     icon: SquareTerminal,
-    roles: ["admin", "superadmin", "manager"],
+    roles: ["admin", "superadmin"],
   },
   {
     title: "Admins",
@@ -48,25 +48,25 @@ const NAV: NavItem[] = [
     title: "Users",
     url: "/dashboard/users",
     icon: Users,
-    roles: ["admin", "superadmin", "manager"],
+    roles: ["admin", "superadmin"],
   },
   {
     title: "Payments",
     url: "/dashboard/payments",
     icon: CreditCard,
-    roles: ["admin", "superadmin", "manager"],
+    roles: ["admin", "superadmin"],
   },
   {
     title: "Properties",
     url: "/dashboard/properties",
     icon: Home,
-    roles: ["admin", "superadmin", "manager"],
+    roles: ["admin", "superadmin"],
   },
   {
     title: "Blogs",
     url: "/dashboard/blogs",
     icon: FileText,
-    roles: ["superadmin"],
+    roles: ["superadmin", "manager"],
   },
   {
     title: "Logs",

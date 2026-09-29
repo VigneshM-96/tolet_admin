@@ -10,3 +10,14 @@ export const ROUTES = {
   BLOGS_EDIT: "/dashboard/blogs/edit/:id",
   LOGS: "/dashboard/logs",
 } as const;
+
+/**
+ * Where a role belongs when it lands with no destination of its own — after
+ * sign-in, at "/", or when a guard turns it away.
+ *
+ * Managers have no access to the dashboard home, so sending them there would
+ * bounce them straight back out and loop. Blogs is their whole remit.
+ */
+export function landingPathForRole(role?: string | null): string {
+  return role === "manager" ? ROUTES.BLOGS : ROUTES.DASHBOARD;
+}

@@ -12,10 +12,17 @@ import AllBlogs from "@/pages/Dashboard/Blog";
 import AddBlogPage from "@/pages/Dashboard/Blog/add";
 import EditBlogPage from "@/pages/Dashboard/Blog/edit";
 import LogsPage from "@/pages/Dashboard/LogsPage";
-import { ROUTES } from "./paths";
+import { ROUTES, landingPathForRole } from "./paths";
 import ProtectedRoute from "./ProtectedRoute";
+import { useSelector } from "react-redux";
+import { selectRole } from "@/redux/api/authSlice";
 
 export default function AppRoutes() {
+  const role = useSelector(selectRole);
+  // Managers have no dashboard home, so "/" and every unknown path resolve to
+  // whatever that role is actually allowed to open.
+  const landing = landingPathForRole(role);
+
   return (
     <ErrorBoundary>
       <Routes>
@@ -31,16 +38,51 @@ export default function AppRoutes() {
             </ProtectedRoute>
           }
         >
-          <Route index element={<Navigate to={ROUTES.DASHBOARD} replace />} />
-          <Route path={ROUTES.DASHBOARD} element={<DashboardHome />} />
-          <Route path={ROUTES.ADMINS} element={<AdminsPage />} />
-          <Route path={ROUTES.USERS} element={<UsersPage />} />
-          <Route path={ROUTES.PAYMENTS} element={<PaymentsPage />} />
-          <Route path={ROUTES.PROPERTIES} element={<PropertiesPage />} />
+          <Route index element={<Navigate to={landing} replace />} />
+          <Route
+            path={ROUTES.DASHBOARD}
+            element={
+              <ProtectedRoute allowedRoles={["admin", "superadmin"]}>
+                <DashboardHome />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path={ROUTES.ADMINS}
+            element={
+              <ProtectedRoute allowedRoles={["admin", "superadmin"]}>
+                <AdminsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path={ROUTES.USERS}
+            element={
+              <ProtectedRoute allowedRoles={["admin", "superadmin"]}>
+                <UsersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path={ROUTES.PAYMENTS}
+            element={
+              <ProtectedRoute allowedRoles={["admin", "superadmin"]}>
+                <PaymentsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path={ROUTES.PROPERTIES}
+            element={
+              <ProtectedRoute allowedRoles={["admin", "superadmin"]}>
+                <PropertiesPage />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path={ROUTES.BLOGS}
             element={
-              <ProtectedRoute allowedRoles={["superadmin"]}>
+              <ProtectedRoute allowedRoles={["superadmin", "manager"]}>
                 <AllBlogs />
               </ProtectedRoute>
             }
@@ -48,7 +90,7 @@ export default function AppRoutes() {
           <Route
             path={ROUTES.BLOGS_ADD}
             element={
-              <ProtectedRoute allowedRoles={["superadmin"]}>
+              <ProtectedRoute allowedRoles={["superadmin", "manager"]}>
                 <AddBlogPage />
               </ProtectedRoute>
             }
@@ -65,14 +107,14 @@ export default function AppRoutes() {
           <Route
             path={ROUTES.BLOGS_EDIT}
             element={
-              <ProtectedRoute allowedRoles={["superadmin"]}>
+              <ProtectedRoute allowedRoles={["superadmin", "manager"]}>
                 <EditBlogPage />
               </ProtectedRoute>
             }
           />
         </Route>
 
-        <Route path="*" element={<Navigate to={ROUTES.DASHBOARD} replace />} />
+        <Route path="*" element={<Navigate to={landing} replace />} />
       </Routes>
     </ErrorBoundary>
   );
