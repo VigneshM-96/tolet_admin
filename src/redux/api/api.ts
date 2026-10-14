@@ -381,6 +381,132 @@ export interface AdminLogFilters {
   admins: { _id: string; name: string | null; email: string | null }[];
 }
 
+// ─── Data exports (superadmin only) ──────────────────────────────────────────
+
+export type ExportFormat = "csv" | "xlsx" | "pdf";
+
+export interface ExportColumn {
+  key: string;
+  header: string;
+}
+
+export interface ExportReport {
+  key: string;
+  label: string;
+  description: string;
+  /** Names of the filters this report accepts, e.g. ["from","to","role"]. */
+  filters: string[];
+  columnCount: number;
+  columns: ExportColumn[];
+}
+
+export interface ExportFilterOption {
+  value: string;
+  label: string;
+}
+
+export interface ExportCatalog {
+  reports: ExportReport[];
+  formats: { key: ExportFormat; extension: string }[];
+  filterOptions: {
+    role: ExportFilterOption[];
+    userStatus: ExportFilterOption[];
+    propertyStatus: ExportFilterOption[];
+    paymentStatus: ExportFilterOption[];
+    sector: ExportFilterOption[];
+    listingType: ExportFilterOption[];
+    purpose: ExportFilterOption[];
+    gateway: ExportFilterOption[];
+  };
+  limits: { maxRows: number; maxPdfRows: number; previewRows: number };
+}
+
+export interface ExportFilters {
+  from?: string;
+  to?: string;
+  role?: string;
+  status?: string;
+  sector?: string;
+  listingType?: string;
+  purpose?: string;
+  gateway?: string;
+}
+
+export interface ExportPreview {
+  report: string;
+  label: string;
+  totalRows: number;
+  previewRows: Record<string, unknown>[];
+  columns: ExportColumn[];
+  filterSummary: string;
+  exceedsLimit: boolean;
+  limit: number;
+}
+
+/** Drops empty values so the query string carries only real filters. */
+export const exportQueryString = (filters: ExportFilters): string => {
+  const qp = new URLSearchParams();
+  for (const [k, v] of Object.entries(filters)) {
+    if (v !== undefined && v !== null && v !== "") qp.set(k, String(v));
+  }
+  return qp.toString();
+};
+
+/**
+ * Download an export as a file.
+ *
+ * Deliberately a plain fetch rather than an RTK Query endpoint: the response is
+ * a one-off binary file, not cacheable state, and two things here need the raw
+ * Response — the server-chosen filename in Content-Disposition, and the JSON
+ * error body returned on 413 when a report exceeds its row cap. Going through
+ * the cache would also retain every exported file in memory.
+ */
+export const downloadExport = async (
+  report: string,
+  format: ExportFormat,
+  filters: ExportFilters = {},
+): Promise<{ fileName: string; size: number }> => {
+  const token = localStorage.getItem("token");
+  const qs = exportQueryString({ ...filters });
+  const url = `${baseUrl}/admin/export/${report}?format=${format}${qs ? `&${qs}` : ""}`;
+
+  const response = await fetch(url, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+
+  if (!response.ok) {
+    // Errors come back as the API's usual JSON envelope, so the row-cap message
+    // can be shown verbatim instead of a bare status code.
+    let message = `Export failed (${response.status})`;
+    try {
+      const body = await response.json();
+      if (body?.message) message = body.message;
+    } catch {
+      // Non-JSON error body — keep the status-code message.
+    }
+    throw new Error(message);
+  }
+
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const fileName =
+    disposition.match(/filename="([^"]+)"/)?.[1] ?? `tolet-${report}.${format}`;
+
+  const blob = await response.blob();
+
+  // Anchor-click is what lets the browser name the file; the object URL is
+  // revoked straight after so the blob is not held for the life of the page.
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(objectUrl);
+
+  return { fileName, size: blob.size };
+};
+
 export const api = createApi({
   reducerPath: "api",
   baseQuery: baseQueryWithLogout,
@@ -404,6 +530,7 @@ export const api = createApi({
     "Payments",
     "Admins",
     "Logs",
+    "Exports",
   ],
   endpoints: (builder) => ({
     checkTokenExpiry: builder.query<IResponse<ILoginData>, void>({
@@ -773,6 +900,21 @@ export const api = createApi({
       }) => r.data,
       invalidatesTags: ["Logs"],
     }),
+
+    getExportCatalog: builder.query<ExportCatalog, void>({
+      query: () => "/admin/export/reports",
+      transformResponse: (r: { success: boolean; data: ExportCatalog }) => r.data,
+      providesTags: ["Exports"],
+    }),
+
+    getExportPreview: builder.query<ExportPreview, { report: string; filters: ExportFilters }>({
+      query: ({ report, filters }) => {
+        const qs = exportQueryString(filters);
+        return `/admin/export/${report}/preview${qs ? `?${qs}` : ""}`;
+      },
+      transformResponse: (r: { success: boolean; data: ExportPreview }) => r.data,
+      providesTags: ["Exports"],
+    }),
   }),
 });
 
@@ -807,6 +949,8 @@ export const {
   useGetAdminLogByIdQuery,
   useDeleteAdminLogMutation,
   useBulkDeleteAdminLogsMutation,
+  useGetExportCatalogQuery,
+  useGetExportPreviewQuery,
 } = api;
 
 export type { AdminLoginResponse };

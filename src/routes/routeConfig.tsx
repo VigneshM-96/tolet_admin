@@ -12,6 +12,7 @@ import AllBlogs from "@/pages/Dashboard/Blog";
 import AddBlogPage from "@/pages/Dashboard/Blog/add";
 import EditBlogPage from "@/pages/Dashboard/Blog/edit";
 import LogsPage from "@/pages/Dashboard/LogsPage";
+import ExportsPage from "@/pages/Dashboard/ExportsPage";
 import { ROUTES, landingPathForRole } from "./paths";
 import ProtectedRoute from "./ProtectedRoute";
 import { useSelector } from "react-redux";
@@ -101,6 +102,16 @@ export default function AppRoutes() {
             element={
               <ProtectedRoute allowedRoles={["superadmin"]}>
                 <LogsPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* Exports hand over the whole user base, so superadmin-only here too —
+              the backing endpoints enforce it independently. */}
+          <Route
+            path={ROUTES.EXPORTS}
+            element={
+              <ProtectedRoute allowedRoles={["superadmin"]}>
+                <ExportsPage />
               </ProtectedRoute>
             }
           />

@@ -9,6 +9,7 @@ export const ROUTES = {
   BLOGS_ADD: "/dashboard/blogs/add",
   BLOGS_EDIT: "/dashboard/blogs/edit/:id",
   LOGS: "/dashboard/logs",
+  EXPORTS: "/dashboard/exports",
 } as const;
 
 /**

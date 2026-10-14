@@ -1,6 +1,7 @@
 import * as React from "react";
 import {
   CreditCard,
+  Download,
   FileText,
   Home,
   ScrollText,
@@ -72,6 +73,12 @@ const NAV: NavItem[] = [
     title: "Logs",
     url: "/dashboard/logs",
     icon: ScrollText,
+    roles: ["superadmin"],
+  },
+  {
+    title: "Data Exports",
+    url: "/dashboard/exports",
+    icon: Download,
     roles: ["superadmin"],
   },
 ];
