@@ -10,6 +10,7 @@ import PaymentsPage from "@/pages/Dashboard/PaymentsPage";
 import PropertiesPage from "@/pages/Dashboard/PropertiesPage";
 import AllBlogs from "@/pages/Dashboard/Blog";
 import AddBlogPage from "@/pages/Dashboard/Blog/add";
+import BlogCategoriesPage from "@/pages/Dashboard/Blog/categories";
 import EditBlogPage from "@/pages/Dashboard/Blog/edit";
 import LogsPage from "@/pages/Dashboard/LogsPage";
 import ExportsPage from "@/pages/Dashboard/ExportsPage";
@@ -93,6 +94,15 @@ export default function AppRoutes() {
             element={
               <ProtectedRoute allowedRoles={["superadmin", "manager"]}>
                 <AddBlogPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* Scoped like blogs themselves — categories are part of a manager's remit. */}
+          <Route
+            path={ROUTES.BLOG_CATEGORIES}
+            element={
+              <ProtectedRoute allowedRoles={["superadmin", "manager"]}>
+                <BlogCategoriesPage />
               </ProtectedRoute>
             }
           />

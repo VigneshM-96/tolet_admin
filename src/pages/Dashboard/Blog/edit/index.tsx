@@ -28,7 +28,10 @@ export default function EditBlogPage() {
       blogUrl: blog.blogUrl ?? "",
       coverImg: blog.coverImg,
       category: blog.category ?? "",
+      metaTitle: blog.metaTitle ?? "",
       metaDescription: blog.metaDescription ?? "",
+      keywords: blog.keywords ?? [],
+      faqs: blog.faqs ?? [],
     };
   }, [blogResponse]);
 

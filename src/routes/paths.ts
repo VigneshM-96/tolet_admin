@@ -7,6 +7,7 @@ export const ROUTES = {
   PROPERTIES: "/dashboard/properties",
   BLOGS: "/dashboard/blogs",
   BLOGS_ADD: "/dashboard/blogs/add",
+  BLOG_CATEGORIES: "/dashboard/blogs/categories",
   BLOGS_EDIT: "/dashboard/blogs/edit/:id",
   LOGS: "/dashboard/logs",
   EXPORTS: "/dashboard/exports",

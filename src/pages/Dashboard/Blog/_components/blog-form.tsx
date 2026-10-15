@@ -15,9 +15,13 @@ import {
 import { resolveBlogCoverUrl } from "@/utils/blog";
 import { showSubmittedData } from "@/utils/show-submitted-data";
 import BlogCategoryCombobox from "./blog-category-field";
+import BlogFaqField from "./blog-faq-field";
 import BlogPhotoUploader from "./blog-image-uploader";
+import BlogKeywordsField from "./blog-keywords-field";
+import BlogTocPreview from "./blog-toc-preview";
 import BlogUrlField from "./blog-url-input";
 import { ImageField } from "./image-field";
+import type { BlogFaq } from "@/common/blog.interface";
 
 type BlogFormMode = "create" | "edit";
 
@@ -28,7 +32,10 @@ export interface BlogInitialData {
   coverImg?: string;
   blogUrl?: string;
   category?: string;
+  metaTitle?: string;
   metaDescription?: string;
+  keywords?: string[];
+  faqs?: BlogFaq[];
 }
 
 interface BlogFormProps {
@@ -93,7 +100,10 @@ export default function BlogForm({
   const isEdit = mode === "edit";
 
   const [blogTitle, setBlogTitle] = useState("");
+  const [metaTitle, setMetaTitle] = useState("");
   const [metaDescription, setMetaDescription] = useState("");
+  const [keywords, setKeywords] = useState<string[]>([]);
+  const [faqs, setFaqs] = useState<BlogFaq[]>([]);
   const [description, setDescription] = useState("");
   const [blogUrl, setBlogUrl] = useState("");
   const [category, setCategory] = useState("");
@@ -112,14 +122,25 @@ export default function BlogForm({
 
   useEffect(() => {
     const nextTitle = initialData?.blogTitle ?? "";
+    const nextMetaTitle = initialData?.metaTitle ?? "";
     const nextMetaDescription = initialData?.metaDescription ?? "";
+    const nextKeywords = initialData?.keywords ?? [];
+    // Copied rather than referenced so editing a FAQ does not mutate the cached
+    // query result this form was initialised from.
+    const nextFaqs = (initialData?.faqs ?? []).map((faq) => ({
+      question: faq.question,
+      answer: faq.answer,
+    }));
     const nextDescription = initialData?.description ?? "";
     const nextUrl = initialData?.blogUrl ?? "";
     const nextCategory = initialData?.category ?? "";
     const nextPreview = resolveBlogCoverUrl(initialData?.coverImg ?? "");
 
     setBlogTitle(nextTitle);
+    setMetaTitle(nextMetaTitle);
     setMetaDescription(nextMetaDescription);
+    setKeywords(nextKeywords);
+    setFaqs(nextFaqs);
     setDescription(nextDescription);
     setBlogUrl(nextUrl);
     setCategory(nextCategory);
@@ -159,6 +180,7 @@ export default function BlogForm({
     e.preventDefault();
 
     const trimmedTitle = blogTitle.trim();
+    const trimmedMetaTitle = metaTitle.trim();
     const trimmedMetaDescription = metaDescription.trim();
     const trimmedDescription = description.trim();
     const trimmedCategory = category.trim();
@@ -181,7 +203,22 @@ export default function BlogForm({
 
     const formData = new FormData();
     formData.append("blogTitle", trimmedTitle);
+    formData.append("metaTitle", trimmedMetaTitle);
     formData.append("metaDescription", trimmedMetaDescription);
+    // multipart has no array type, so these travel as JSON and are parsed
+    // server-side in blog.service.
+    formData.append("keywords", JSON.stringify(keywords));
+    formData.append(
+      "faqs",
+      JSON.stringify(
+        faqs
+          .map((faq) => ({
+            question: faq.question.trim(),
+            answer: faq.answer.trim(),
+          }))
+          .filter((faq) => faq.question && faq.answer),
+      ),
+    );
     formData.append("description", trimmedDescription);
     formData.append("blogUrl", resolvedUrl);
     formData.append("category", trimmedCategory);
@@ -225,7 +262,8 @@ export default function BlogForm({
           {isEdit ? "Edit Blog" : "Create Blog"}
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Manage your blog title, category, description, slug, and cover image.
+          Manage your blog title, SEO details, category, FAQs, content, and cover
+          image.
         </p>
       </div>
 
@@ -261,11 +299,33 @@ export default function BlogForm({
             </FieldWrapper>
           </div>
 
+          <FieldWrapper
+            label="Meta Title (Optional)"
+            hint="Used as the page title in search results. Falls back to the blog title."
+          >
+            <TextField
+              value={metaTitle}
+              onChange={setMetaTitle}
+              placeholder="Enter meta title"
+            />
+          </FieldWrapper>
+
           <FieldWrapper label="Meta Description (Optional)">
             <TextField
               value={metaDescription}
               onChange={setMetaDescription}
               placeholder="Enter meta description"
+            />
+          </FieldWrapper>
+
+          <FieldWrapper
+            label="Keywords (Optional)"
+            hint="Press Enter or comma after each keyword."
+          >
+            <BlogKeywordsField
+              value={keywords}
+              onChange={setKeywords}
+              disabled={isLoading}
             />
           </FieldWrapper>
 
@@ -287,9 +347,18 @@ export default function BlogForm({
               />
             </div>
           </FieldWrapper>
+
+          <FieldWrapper
+            label="FAQ Section (Optional)"
+            hint="Shown as an expandable FAQ list at the end of the published blog."
+          >
+            <BlogFaqField value={faqs} onChange={setFaqs} disabled={isLoading} />
+          </FieldWrapper>
         </div>
 
         <div className="space-y-6">
+          <BlogTocPreview html={description} />
+
           <div className="rounded-md border border-slate-200 bg-white p-5">
             <FieldWrapper
               label="Cover Image"

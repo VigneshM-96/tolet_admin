@@ -531,6 +531,7 @@ export const api = createApi({
     "Admins",
     "Logs",
     "Exports",
+    "BlogCategories",
   ],
   endpoints: (builder) => ({
     checkTokenExpiry: builder.query<IResponse<ILoginData>, void>({

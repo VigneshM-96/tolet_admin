@@ -1,4 +1,8 @@
-import type { BlogItem, BlogsResponse } from "@/common/blog.interface";
+import type {
+  BlogCategoryItem,
+  BlogItem,
+  BlogsResponse,
+} from "@/common/blog.interface";
 import type { IResponse } from "@/common/common.interface";
 import { api } from "@/redux/api/api";
 import { normalizeBlogItem, toPaginationMeta } from "@/utils/blog";
@@ -48,19 +52,75 @@ export const blogEndpoints = api.injectEndpoints({
       providesTags: ["Blogs"],
     }),
 
+    /**
+     * The managed category list. This used to be derived by reading the
+     * category off the first 100 blogs, which meant a category only existed
+     * once a blog used it and nothing could be renamed or retired. It now comes
+     * from the category collection.
+     */
     getBlogsCategories: builder.query<string[], void>({
-      query: () => ({
-        url: "/blogs",
+      query: () => ({ url: "/blog-categories/names", method: "GET" }),
+      transformResponse: (response: { success: boolean; data: string[] }) =>
+        Array.isArray(response.data) ? response.data : [],
+      providesTags: ["BlogCategories"],
+    }),
+
+    getBlogCategories: builder.query<
+      { data: BlogCategoryItem[]; total: number },
+      { search?: string; page?: number; limit?: number } | void
+    >({
+      query: (args) => ({
+        url: "/blog-categories",
         method: "GET",
-        params: { page: 1, limit: 100 },
+        params: {
+          search: args?.search || undefined,
+          page: args?.page ?? 1,
+          limit: args?.limit ?? 100,
+        },
       }),
-      transformResponse: (response: BlogListApiResponse) => {
-        const categories = (response.data?.data ?? [])
-          .map((item) => String(item.category ?? "").trim())
-          .filter(Boolean);
-        return Array.from(new Set(categories));
-      },
-      providesTags: ["Blogs"],
+      transformResponse: (response: {
+        success: boolean;
+        data: { data: BlogCategoryItem[]; pagination: { total: number } };
+      }) => ({
+        data: response.data?.data ?? [],
+        total: response.data?.pagination?.total ?? 0,
+      }),
+      providesTags: ["BlogCategories"],
+    }),
+
+    addBlogCategory: builder.mutation<
+      IResponse<BlogCategoryItem>,
+      { name: string; description?: string; isActive?: boolean }
+    >({
+      query: (body) => ({ url: "/blog-categories", method: "POST", body }),
+      // Blogs are invalidated too: the blog form's dropdown is built from this
+      // list, and a category table edit must be reflected there.
+      invalidatesTags: ["BlogCategories", "Blogs"],
+    }),
+
+    updateBlogCategory: builder.mutation<
+      IResponse<BlogCategoryItem>,
+      { id: string; name?: string; description?: string; isActive?: boolean }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/blog-categories/${id}`,
+        method: "PUT",
+        body,
+      }),
+      // A rename rewrites the category on every blog that used it, so the blog
+      // list is stale as well.
+      invalidatesTags: ["BlogCategories", "Blogs"],
+    }),
+
+    deleteBlogCategory: builder.mutation<
+      IResponse<{ deletedId: string; clearedBlogs: number }>,
+      { id: string; force?: boolean }
+    >({
+      query: ({ id, force }) => ({
+        url: `/blog-categories/${id}${force ? "?force=true" : ""}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["BlogCategories", "Blogs"],
     }),
 
     checkBlogUrlAvailability: builder.query<
@@ -154,6 +214,10 @@ export const blogEndpoints = api.injectEndpoints({
 export const {
   useGetAllBlogsQuery,
   useGetBlogsCategoriesQuery,
+  useGetBlogCategoriesQuery,
+  useAddBlogCategoryMutation,
+  useUpdateBlogCategoryMutation,
+  useDeleteBlogCategoryMutation,
   useLazyCheckBlogUrlAvailabilityQuery,
   useGetBlogByIdQuery,
   useAddBlogMutation,

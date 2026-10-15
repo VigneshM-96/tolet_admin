@@ -16,8 +16,16 @@ export function normalizeBlogItem(raw: Record<string, unknown>): BlogItem {
     id: String(raw._id ?? raw.id ?? ""),
     blogTitle: String(raw.blogTitle ?? ""),
     blogUrl: (raw.blogUrl as string | null | undefined) ?? null,
+    metaTitle: (raw.metaTitle as string | null | undefined) ?? null,
     metaDescription: (raw.metaDescription as string | null | undefined) ?? null,
+    // Blogs saved before these fields existed come back without them, so each
+    // falls back to an empty list rather than undefined.
+    keywords: Array.isArray(raw.keywords) ? (raw.keywords as string[]) : [],
     category: (raw.category as string | null | undefined) ?? null,
+    faqs: Array.isArray(raw.faqs) ? (raw.faqs as BlogItem["faqs"]) : [],
+    tableOfContents: Array.isArray(raw.tableOfContents)
+      ? (raw.tableOfContents as BlogItem["tableOfContents"])
+      : [],
     description: String(raw.description ?? ""),
     coverImg: String(raw.coverImg ?? ""),
     createdAt: String(raw.createdAt ?? ""),
