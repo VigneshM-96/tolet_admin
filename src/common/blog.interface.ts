@@ -11,8 +11,13 @@ export interface BlogTocItem {
   level: number;
 }
 
+export type BlogStatus = "draft" | "scheduled" | "published";
+
 export interface BlogItem {
   id: string;
+  status: BlogStatus;
+  /** When the blog went live, or is due to. */
+  publishedAt: string | null;
   blogTitle: string;
   blogUrl: string | null;
   metaTitle: string | null;

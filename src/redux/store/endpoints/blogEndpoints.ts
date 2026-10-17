@@ -25,15 +25,19 @@ export const blogEndpoints = api.injectEndpoints({
   endpoints: (builder) => ({
     getAllBlogs: builder.query<
       BlogsResponse,
-      { page?: number; search?: string; limit?: number }
+      { page?: number; search?: string; limit?: number; status?: string }
     >({
-      query: ({ page = 1, search = "", limit = 20 }) => ({
+      // The admin's bearer token is attached by the shared baseQuery, and the
+      // API widens this same public endpoint to include drafts and scheduled
+      // posts when it recognises an admin. `status` narrows to one state.
+      query: ({ page = 1, search = "", limit = 20, status }) => ({
         url: "/blogs",
         method: "GET",
         params: {
           page,
           limit,
           search: search || undefined,
+          status: status || undefined,
         },
       }),
       transformResponse: (response: BlogListApiResponse): BlogsResponse => ({

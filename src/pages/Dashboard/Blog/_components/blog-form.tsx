@@ -12,16 +12,21 @@ import {
   useAddBlogMutation,
   useUpdateBlogMutation,
 } from "@/redux/store/endpoints/blogEndpoints";
-import { resolveBlogCoverUrl } from "@/utils/blog";
+import {
+  defaultScheduleValue,
+  resolveBlogCoverUrl,
+  toLocalInputValue,
+} from "@/utils/blog";
 import { showSubmittedData } from "@/utils/show-submitted-data";
 import BlogCategoryCombobox from "./blog-category-field";
 import BlogFaqField from "./blog-faq-field";
 import BlogPhotoUploader from "./blog-image-uploader";
 import BlogKeywordsField from "./blog-keywords-field";
 import BlogTocPreview from "./blog-toc-preview";
+import BlogScheduleField from "./blog-schedule-field";
 import BlogUrlField from "./blog-url-input";
 import { ImageField } from "./image-field";
-import type { BlogFaq } from "@/common/blog.interface";
+import type { BlogFaq, BlogStatus } from "@/common/blog.interface";
 
 type BlogFormMode = "create" | "edit";
 
@@ -36,6 +41,8 @@ export interface BlogInitialData {
   metaDescription?: string;
   keywords?: string[];
   faqs?: BlogFaq[];
+  status?: BlogStatus;
+  publishedAt?: string | null;
 }
 
 interface BlogFormProps {
@@ -104,6 +111,8 @@ export default function BlogForm({
   const [metaDescription, setMetaDescription] = useState("");
   const [keywords, setKeywords] = useState<string[]>([]);
   const [faqs, setFaqs] = useState<BlogFaq[]>([]);
+  const [status, setStatus] = useState<BlogStatus>("published");
+  const [publishAt, setPublishAt] = useState("");
   const [description, setDescription] = useState("");
   const [blogUrl, setBlogUrl] = useState("");
   const [category, setCategory] = useState("");
@@ -141,6 +150,17 @@ export default function BlogForm({
     setMetaDescription(nextMetaDescription);
     setKeywords(nextKeywords);
     setFaqs(nextFaqs);
+
+    const nextStatus = initialData?.status ?? "published";
+    setStatus(nextStatus);
+    // Only a scheduled blog's date is carried into the picker. A published
+    // blog's date is in the past, which would fail the future-time check if it
+    // were pre-filled and the admin then switched to "Schedule".
+    setPublishAt(
+      nextStatus === "scheduled"
+        ? toLocalInputValue(initialData?.publishedAt)
+        : "",
+    );
     setDescription(nextDescription);
     setBlogUrl(nextUrl);
     setCategory(nextCategory);
@@ -176,6 +196,21 @@ export default function BlogForm({
     setPreview(objectUrl);
   };
 
+  /** Says what actually happened, rather than a generic "saved". */
+  const savedMessage = (verb: "created" | "updated") => {
+    if (status === "draft") return `Draft ${verb}`;
+    if (status === "scheduled") {
+      return `Blog ${verb} and scheduled for ${new Date(publishAt).toLocaleString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })}`;
+    }
+    return `Blog ${verb} and published`;
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
@@ -201,8 +236,26 @@ export default function BlogForm({
       return;
     }
 
+    if (status === "scheduled") {
+      if (!publishAt) {
+        showSubmittedData("Choose when this blog should be published", "error");
+        return;
+      }
+      if (new Date(publishAt).getTime() <= Date.now()) {
+        showSubmittedData("The scheduled time must be in the future", "error");
+        return;
+      }
+    }
+
     const formData = new FormData();
     formData.append("blogTitle", trimmedTitle);
+    formData.append("status", status);
+    if (status === "scheduled") {
+      // datetime-local gives a local-time string; toISOString converts it to
+      // the UTC instant the API stores, so the post fires at the wall-clock
+      // time the admin picked regardless of server timezone.
+      formData.append("publishedAt", new Date(publishAt).toISOString());
+    }
     formData.append("metaTitle", trimmedMetaTitle);
     formData.append("metaDescription", trimmedMetaDescription);
     // multipart has no array type, so these travel as JSON and are parsed
@@ -233,10 +286,10 @@ export default function BlogForm({
           id: initialData.id,
           formData,
         }).unwrap();
-        showSubmittedData("Blog updated successfully", "success");
+        showSubmittedData(savedMessage("updated"), "success");
       } else {
         await addBlog(formData).unwrap();
-        showSubmittedData("Blog created successfully", "success");
+        showSubmittedData(savedMessage("created"), "success");
       }
 
       onSuccess?.();
@@ -357,6 +410,21 @@ export default function BlogForm({
         </div>
 
         <div className="space-y-6">
+          <BlogScheduleField
+            status={status}
+            onStatusChange={(next) => {
+              setStatus(next);
+              // Pre-fill a sensible future time the first time Schedule is
+              // picked, so the admin is not left with an empty required field.
+              if (next === "scheduled" && !publishAt) {
+                setPublishAt(defaultScheduleValue());
+              }
+            }}
+            publishAt={publishAt}
+            onPublishAtChange={setPublishAt}
+            disabled={isLoading}
+          />
+
           <BlogTocPreview html={description} />
 
           <div className="rounded-md border border-slate-200 bg-white p-5">
@@ -389,9 +457,13 @@ export default function BlogForm({
 
           <div className="rounded-md border border-slate-200 bg-white p-5">
             <p className="mb-4 text-sm text-slate-500">
-              {isEdit
-                ? "Update the blog when everything looks correct."
-                : "Publish the blog after reviewing the content."}
+              {status === "scheduled"
+                ? "The blog will publish automatically at the time you set."
+                : status === "draft"
+                  ? "Saved as a draft — it will not appear on the website."
+                  : isEdit
+                    ? "Update the blog when everything looks correct."
+                    : "Publish the blog after reviewing the content."}
             </p>
 
             <div className="flex flex-col gap-3">
@@ -403,10 +475,14 @@ export default function BlogForm({
                 {isLoading
                   ? isEdit
                     ? "Updating..."
-                    : "Publishing..."
+                    : "Saving..."
                   : isEdit
                     ? "Update Blog"
-                    : "Publish Blog"}
+                    : status === "scheduled"
+                      ? "Schedule Blog"
+                      : status === "draft"
+                        ? "Save Draft"
+                        : "Publish Blog"}
               </button>
 
               <button

@@ -8,10 +8,20 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { getColumns } from "./_components/columns";
 
+const ALL_STATUSES = "__all__";
+
+const STATUS_TABS: { value: string; label: string }[] = [
+  { value: ALL_STATUSES, label: "All" },
+  { value: "published", label: "Published" },
+  { value: "scheduled", label: "Scheduled" },
+  { value: "draft", label: "Drafts" },
+];
+
 const AllBlogs = () => {
   const [page, setPage] = useState<number>(1);
   const [searchInput, setSearchInput] = useState<string>("");
   const [search, setSearch] = useState<string>("");
+  const [status, setStatus] = useState<string>(ALL_STATUSES);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -26,8 +36,9 @@ const AllBlogs = () => {
     () => ({
       page,
       ...(search ? { search } : {}),
+      ...(status !== ALL_STATUSES ? { status } : {}),
     }),
-    [page, search],
+    [page, search, status],
   );
 
   const {
@@ -54,6 +65,27 @@ const AllBlogs = () => {
     <div className="w-full space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="shrink-0 text-2xl font-semibold">All Blogs</h2>
+
+        <div className="flex flex-wrap items-center gap-1 rounded-md border border-slate-200 bg-slate-50 p-1">
+          {STATUS_TABS.map((tab) => (
+            <button
+              key={tab.value}
+              type="button"
+              onClick={() => {
+                setPage(1);
+                setStatus(tab.value);
+              }}
+              aria-pressed={status === tab.value}
+              className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+                status === tab.value
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
 
         <div className="flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:items-center sm:gap-4">
           <div className="relative w-full sm:w-96">

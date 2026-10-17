@@ -14,6 +14,19 @@ function formatDate(value?: string) {
   });
 }
 
+function formatDateTime(value?: string | null) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export const getColumns = (): ColumnDef<BlogItem>[] => [
   {
     accessorKey: "blogTitle",
@@ -59,6 +72,49 @@ export const getColumns = (): ColumnDef<BlogItem>[] => [
         </p>
       </div>
     ),
+  },
+  {
+    accessorKey: "status",
+    header: "Status",
+    cell: ({ row }) => {
+      const { status, publishedAt } = row.original;
+
+      if (status === "scheduled") {
+        return (
+          <div className="min-w-[150px]">
+            <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
+              Scheduled
+            </span>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {formatDateTime(publishedAt) || "—"}
+            </p>
+          </div>
+        );
+      }
+
+      if (status === "draft") {
+        return (
+          <div className="min-w-[150px]">
+            <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+              Draft
+            </span>
+          </div>
+        );
+      }
+
+      return (
+        <div className="min-w-[150px]">
+          <span className="inline-flex rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">
+            Published
+          </span>
+          {publishedAt && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {formatDateTime(publishedAt)}
+            </p>
+          )}
+        </div>
+      );
+    },
   },
   {
     accessorKey: "createdAt",

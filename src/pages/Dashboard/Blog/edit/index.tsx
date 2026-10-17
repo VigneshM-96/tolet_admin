@@ -32,6 +32,8 @@ export default function EditBlogPage() {
       metaDescription: blog.metaDescription ?? "",
       keywords: blog.keywords ?? [],
       faqs: blog.faqs ?? [],
+      status: blog.status,
+      publishedAt: blog.publishedAt,
     };
   }, [blogResponse]);
 
