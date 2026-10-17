@@ -9,12 +9,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { showSubmittedData } from "@/utils/show-submitted-data";
-import { Edit, MoreHorizontal, Trash } from "lucide-react";
+import { Edit, Eye, MoreHorizontal, Trash } from "lucide-react";
 import { useState } from "react";
 
 import type { BlogItem } from "@/common/blog.interface";
 import { useDeleteBlogByIdMutation } from "@/redux/store/endpoints/blogEndpoints";
 import { Link } from "react-router-dom";
+import BlogPreview from "./blog-preview";
 
 interface ActionCellProps {
   blog: BlogItem;
@@ -25,6 +26,7 @@ const ActionCell = ({ blog }: ActionCellProps) => {
 
   const [openDelete, setOpenDelete] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [openPreview, setOpenPreview] = useState(false);
 
   const handleDelete = async () => {
     try {
@@ -40,7 +42,17 @@ const ActionCell = ({ blog }: ActionCellProps) => {
   const blogTitle = blog.blogTitle || "this blog";
 
   return (
-    <>
+    <div className="flex items-center justify-end gap-0.5">
+      <Button
+        variant="ghost"
+        className="h-8 w-8 p-0"
+        onClick={() => setOpenPreview(true)}
+        title={`Preview "${blogTitle}"`}
+      >
+        <span className="sr-only">Preview blog</span>
+        <Eye className="h-4 w-4" />
+      </Button>
+
       <DropdownMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className="h-8 w-8 p-0">
@@ -84,7 +96,27 @@ const ActionCell = ({ blog }: ActionCellProps) => {
         description={`Are you sure you want to delete the blog "${blogTitle}"? This action cannot be undone.`}
         onDelete={handleDelete}
       />
-    </>
+
+      {/* The list endpoint returns whole blog documents, so everything the
+          preview needs is already here — no extra request to open it. */}
+      <BlogPreview
+        open={openPreview}
+        onOpenChange={setOpenPreview}
+        blog={{
+          blogTitle: blog.blogTitle,
+          blogUrl: blog.blogUrl,
+          description: blog.description,
+          coverImg: blog.coverImg,
+          category: blog.category,
+          metaTitle: blog.metaTitle,
+          metaDescription: blog.metaDescription,
+          keywords: blog.keywords,
+          faqs: blog.faqs,
+          status: blog.status,
+          publishedAt: blog.publishedAt,
+        }}
+      />
+    </div>
   );
 };
 

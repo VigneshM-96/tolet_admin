@@ -131,7 +131,7 @@ export const getColumns = (): ColumnDef<BlogItem>[] => [
     cell: ({ row }) => <ActionCell blog={row.original} />,
     enableSorting: false,
     enableHiding: false,
-    size: 120,
-    maxSize: 120,
+    size: 150,
+    maxSize: 150,
   },
 ];

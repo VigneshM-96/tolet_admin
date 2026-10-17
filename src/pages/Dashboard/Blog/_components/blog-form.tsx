@@ -1,4 +1,5 @@
 import JoditEditor from "jodit-react";
+import { Eye } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -24,6 +25,7 @@ import BlogPhotoUploader from "./blog-image-uploader";
 import BlogKeywordsField from "./blog-keywords-field";
 import BlogTocPreview from "./blog-toc-preview";
 import BlogScheduleField from "./blog-schedule-field";
+import BlogPreview from "./blog-preview";
 import BlogUrlField from "./blog-url-input";
 import { ImageField } from "./image-field";
 import type { BlogFaq, BlogStatus } from "@/common/blog.interface";
@@ -113,6 +115,7 @@ export default function BlogForm({
   const [faqs, setFaqs] = useState<BlogFaq[]>([]);
   const [status, setStatus] = useState<BlogStatus>("published");
   const [publishAt, setPublishAt] = useState("");
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [description, setDescription] = useState("");
   const [blogUrl, setBlogUrl] = useState("");
   const [category, setCategory] = useState("");
@@ -487,6 +490,15 @@ export default function BlogForm({
 
               <button
                 type="button"
+                onClick={() => setPreviewOpen(true)}
+                className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+              >
+                <Eye className="h-4 w-4" />
+                Preview
+              </button>
+
+              <button
+                type="button"
                 onClick={onCancel}
                 className="h-11 cursor-pointer rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
               >
@@ -496,6 +508,29 @@ export default function BlogForm({
           </div>
         </div>
       </div>
+
+      {/* Reads live form state, so it previews what is on screen right now —
+          including content that has not been saved yet. */}
+      <BlogPreview
+        open={previewOpen}
+        onOpenChange={setPreviewOpen}
+        blog={{
+          blogTitle,
+          blogUrl,
+          description,
+          coverImg: preview,
+          category,
+          metaTitle,
+          metaDescription,
+          keywords,
+          faqs,
+          status,
+          publishedAt:
+            status === "scheduled" && publishAt
+              ? new Date(publishAt).toISOString()
+              : initialData?.publishedAt ?? null,
+        }}
+      />
     </form>
   );
 }
