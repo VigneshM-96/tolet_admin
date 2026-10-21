@@ -12,6 +12,7 @@ import {
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import * as React from "react";
 
+// Props for the confirmation dialog component
 export interface ConfirmDialogProps {
    trigger: React.ReactNode;
    title: string;
