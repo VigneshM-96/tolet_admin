@@ -129,9 +129,74 @@ export interface PropertyListParams {
   limit?: number;
 }
 
-export interface UpdatePropertyStatusPayload {
-  status: PropertyStatus;
+/**
+ * Listing fields an admin may correct. Mirrors the server's allowlist in
+ * admin.property.validation.js — anything not named there is rejected with a
+ * 400, so the two lists are meant to be kept in step.
+ */
+export interface PropertyEditableFields {
+  propertyType?: string | null;
+  apartmentType?: string | null;
+  rentType?: string | null;
+  unitConfig?: string | null;
+  locality?: string | null;
+  city?: string | null;
+  state?: string | null;
+  propertyFacing?: string | null;
+  furnishedType?: string | null;
+  preferredTenant?: string | null;
+  ownerAtPlace?: string | null;
+  petsAllowed?: string | null;
+  eAgreementType?: string | null;
+  gender?: string | null;
+  occupancy?: string | null;
+  sqFt?: string | null;
+  propertyAge?: string | null;
+  availableFrom?: string | null;
+  waterResource?: string | null;
+  securityDeposit?: string | null;
+  electricityBill?: string | null;
+  paidRentalVia?: string | null;
+  noticePeriod?: string | null;
+  additionalDetails?: string | null;
+  bedRoomCount?: number | null;
+  bathroomCount?: number | null;
+  balconyCount?: number | null;
+  roomCount?: number | null;
+  cabinCount?: number | null;
+  meetingHallCount?: number | null;
+  floorNumber?: number | null;
+  totalNumberOfFloor?: number | null;
+  leaseMonths?: number | null;
+  monthlyRent?: number | null;
+  maintenance?: number | null;
+  isNegotiable?: boolean;
+  isBrokerExcuse?: boolean;
+}
+
+/** Why the owner was or was not emailed about a comment. */
+export interface PropertyNotificationResult {
+  sent: boolean;
+  to?: string;
+  reason?:
+    | "notifications-disabled"
+    | "no-comment"
+    | "comment-unchanged"
+    | "owner-has-no-email"
+    | "send-failed";
+  error?: string;
+}
+
+export interface UpdatePropertyStatusPayload extends PropertyEditableFields {
+  /** Optional: a field edit does not have to restate the status. */
+  status?: PropertyStatus;
   comments?: string;
+  /** Defaults to true server-side; false saves the comment without emailing. */
+  notifyOwner?: boolean;
+}
+
+export interface UpdatePropertyResult extends PropertyDetail {
+  notification?: PropertyNotificationResult;
 }
 
 export type PaymentStatus =
@@ -567,13 +632,39 @@ export const api = createApi({
       providesTags: (_result, _error, id) => [{ type: "Properties", id }],
     }),
 
-    updatePropertyStatus: builder.mutation<Property, { id: string } & UpdatePropertyStatusPayload>({
-      query: ({ id, status, comments }) => ({
+    updatePropertyStatus: builder.mutation<
+      UpdatePropertyResult & { message?: string },
+      { id: string } & UpdatePropertyStatusPayload
+    >({
+      query: ({ id, ...body }) => ({
         url: `/admin/property/${id}`,
         method: "PUT",
-        body: { status, comments },
+        // Spread rather than picked field by field, so adding an editable field
+        // to the payload type does not also require editing this line. Unknown
+        // keys are rejected by the server's allowlist.
+        body,
       }),
-      transformResponse: (response: { success: boolean; data: Property }) => response.data,
+      transformResponse: (response: {
+        success: boolean;
+        message: string;
+        data: UpdatePropertyResult;
+      }) => ({ ...response.data, message: response.message }),
+      invalidatesTags: ["Properties"],
+    }),
+
+    deletePropertyPhoto: builder.mutation<
+      { removedPhotoId: string; remainingPhotos: number; message?: string },
+      { id: string; photoId: string }
+    >({
+      query: ({ id, photoId }) => ({
+        url: `/admin/property/${id}/photos/${photoId}`,
+        method: "DELETE",
+      }),
+      transformResponse: (response: {
+        success: boolean;
+        message: string;
+        data: { removedPhotoId: string; remainingPhotos: number };
+      }) => ({ ...response.data, message: response.message }),
       invalidatesTags: ["Properties"],
     }),
 
@@ -924,6 +1015,7 @@ export const {
   useGetPropertiesQuery,
   useGetPropertyByIdQuery,
   useUpdatePropertyStatusMutation,
+  useDeletePropertyPhotoMutation,
   useDeletePropertyMutation,
   useBulkDeletePropertiesMutation,
   useGetPaymentsQuery,

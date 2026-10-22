@@ -4,11 +4,13 @@ import {
   useGetPropertiesQuery,
   useGetPropertyByIdQuery,
   useUpdatePropertyStatusMutation,
+  useDeletePropertyPhotoMutation,
   useDeletePropertyMutation,
   type Property,
   type PropertyDetail,
   type PropertyStatus,
 } from "@/redux/api/api";
+import type { PropertyEditableFields } from "@/redux/api/api";
 import {
   Dialog,
   DialogContent,
@@ -34,8 +36,14 @@ import {
   Trash2,
   RefreshCw,
   Eye,
+  Pencil,
+  Mail,
+  MailWarning,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
+import PropertyEditForm from "./_components/property-edit-form";
+import { diffEditableValues, toEditableValues } from "@/utils/property-edit";
 
 const PROPERTY_STATUSES: PropertyStatus[] = ["pending", "approved", "rejected", "hold"];
 
@@ -164,6 +172,11 @@ export default function PropertiesPage() {
   const [viewPropertyId, setViewPropertyId] = useState<string | null>(null);
   const [viewStatus, setViewStatus] = useState<PropertyStatus>("pending");
   const [viewComments, setViewComments] = useState("");
+  const [notifyOwner, setNotifyOwner] = useState(true);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editValues, setEditValues] = useState<PropertyEditableFields>({});
+  const [originalValues, setOriginalValues] = useState<PropertyEditableFields>({});
+  const [pendingPhotoId, setPendingPhotoId] = useState<string | null>(null);
   const [statusModal, setStatusModal] = useState<StatusModalState>({
     isOpen: false,
     property: null,
@@ -188,11 +201,17 @@ export default function PropertiesPage() {
 
   const [updateStatus, updateStatusState] = useUpdatePropertyStatusMutation();
   const [deleteProperty, deleteState] = useDeletePropertyMutation();
+  const [deletePropertyPhoto] = useDeletePropertyPhotoMutation();
 
   useEffect(() => {
     if (propertyDetail) {
       setViewStatus(propertyDetail.status ?? "pending");
       setViewComments(propertyDetail.comments ?? "");
+      // Two copies: one the admin edits, one to diff against on save so only
+      // genuinely changed fields are sent.
+      const seeded = toEditableValues(propertyDetail);
+      setEditValues(seeded);
+      setOriginalValues(seeded);
     }
   }, [propertyDetail]);
 
@@ -209,12 +228,18 @@ export default function PropertiesPage() {
     setViewPropertyId(property._id);
     setViewStatus(property.status);
     setViewComments("");
+    setIsEditing(false);
+    setNotifyOwner(true);
   };
 
   const closeViewModal = () => {
     setViewPropertyId(null);
     setViewStatus("pending");
     setViewComments("");
+    setIsEditing(false);
+    setEditValues({});
+    setOriginalValues({});
+    setNotifyOwner(true);
   };
 
   const handleUpdateStatus = async () => {
@@ -234,17 +259,62 @@ export default function PropertiesPage() {
     }
   };
 
+  const ownerEmail = propertyDetail?.user?.email?.trim() || "";
+
+  /** Turn the server's notification result into something worth reading. */
+  const describeNotification = (
+    n?: { sent: boolean; to?: string; reason?: string },
+  ) => {
+    if (!n) return "";
+    if (n.sent) return `Owner notified at ${n.to}`;
+    switch (n.reason) {
+      case "owner-has-no-email":
+        return "Owner has no email address — not notified";
+      case "send-failed":
+        return "Saved, but the notification email failed to send";
+      case "notifications-disabled":
+        return "Saved without notifying the owner";
+      case "comment-unchanged":
+        return "Comment unchanged — no email sent";
+      default:
+        return "";
+    }
+  };
+
+  const handleRemovePhoto = async (photoId: string) => {
+    if (!viewPropertyId) return;
+    setPendingPhotoId(photoId);
+    try {
+      const res = await deletePropertyPhoto({ id: viewPropertyId, photoId }).unwrap();
+      toast.success(res.message || "Photo removed");
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    } finally {
+      setPendingPhotoId(null);
+    }
+  };
+
   const handleViewStatusUpdate = async (status?: PropertyStatus) => {
     if (!viewPropertyId) return;
 
     const nextStatus = status ?? viewStatus;
+    // Only what actually changed — see diffEditableValues for why.
+    const changedFields = isEditing
+      ? diffEditableValues(originalValues, editValues)
+      : {};
 
     try {
-      await updateStatus({
+      const result = await updateStatus({
         id: viewPropertyId,
         status: nextStatus,
         comments: viewComments || undefined,
+        notifyOwner,
+        ...changedFields,
       }).unwrap();
+
+      const note = describeNotification(result.notification);
+      if (note) toast.info(note);
+      setIsEditing(false);
 
       toast.success(`Property ${nextStatus}`);
       if (status) {
@@ -477,34 +547,101 @@ export default function PropertiesPage() {
                   </h2>
                   <p className="text-xs text-gray-500">{propertyDetail._id}</p>
                 </div>
-                <span
-                  className={`inline-flex w-fit items-center gap-1 rounded-full px-3 py-1 text-xs font-medium ${getStatusColor(propertyDetail.status)}`}
-                >
-                  {getStatusIcon(propertyDetail.status)}
-                  {capitalize(propertyDetail.status)}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`inline-flex w-fit items-center gap-1 rounded-full px-3 py-1 text-xs font-medium ${getStatusColor(propertyDetail.status)}`}
+                  >
+                    {getStatusIcon(propertyDetail.status)}
+                    {capitalize(propertyDetail.status)}
+                  </span>
+
+                  <Button
+                    type="button"
+                    variant={isEditing ? "secondary" : "outline"}
+                    size="sm"
+                    className="h-8 gap-1.5 text-xs"
+                    onClick={() => {
+                      // Leaving edit mode discards unsaved field changes by
+                      // re-seeding from the loaded property.
+                      if (isEditing) setEditValues(originalValues);
+                      setIsEditing((v) => !v);
+                    }}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    {isEditing ? "Cancel edit" : "Edit"}
+                  </Button>
+                </div>
               </div>
 
-              {propertyDetail.photos && propertyDetail.photos.length > 0 && (
-                <section>
-                  <h3 className="mb-2 text-sm font-semibold text-gray-900">Photos</h3>
+              <section>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-gray-900">
+                    Photos{" "}
+                    <span className="font-normal text-gray-400">
+                      ({propertyDetail.photos?.length ?? 0})
+                    </span>
+                  </h3>
+                  {isEditing && (propertyDetail.photos?.length ?? 0) > 0 && (
+                    <span className="text-xs text-gray-500">
+                      Click the cross on a photo to remove it
+                    </span>
+                  )}
+                </div>
+
+                {propertyDetail.photos && propertyDetail.photos.length > 0 ? (
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
                     {propertyDetail.photos.map((photo) => (
-                      <a
+                      <div
                         key={photo._id}
-                        href={photo.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="block overflow-hidden rounded-lg border border-gray-200"
+                        className="group relative overflow-hidden rounded-lg border border-gray-200"
                       >
-                        <img
-                          src={photo.url}
-                          alt="Property"
-                          className="h-28 w-full object-cover transition hover:scale-105"
-                        />
-                      </a>
+                        <a href={photo.url} target="_blank" rel="noreferrer" className="block">
+                          <img
+                            src={photo.url}
+                            alt="Property"
+                            className="h-28 w-full object-cover transition group-hover:scale-105"
+                          />
+                        </a>
+
+                        {isEditing && (
+                          <button
+                            type="button"
+                            title="Remove this photo"
+                            disabled={pendingPhotoId === photo._id}
+                            onClick={() => void handleRemovePhoto(photo._id)}
+                            className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-red-600 shadow-sm transition hover:bg-red-600 hover:text-white disabled:opacity-60"
+                          >
+                            {pendingPhotoId === photo._id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <X className="h-4 w-4" />
+                            )}
+                            <span className="sr-only">Remove photo</span>
+                          </button>
+                        )}
+                      </div>
                     ))}
                   </div>
+                ) : (
+                  <p className="rounded-lg border border-dashed border-gray-200 bg-gray-50 px-4 py-6 text-center text-sm text-gray-500">
+                    This listing has no photos.
+                  </p>
+                )}
+              </section>
+
+              {isEditing && (
+                <section className="rounded-lg border border-[#0b8be0]/30 bg-[#f0f9ff] p-4">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-gray-900">Edit listing details</h3>
+                    <p className="text-xs text-gray-500">
+                      Only changed fields are saved. Leave a field blank to clear it.
+                    </p>
+                  </div>
+                  <PropertyEditForm
+                    values={editValues}
+                    onChange={setEditValues}
+                    disabled={updateStatusState.isLoading}
+                  />
                 </section>
               )}
 
@@ -652,11 +789,40 @@ export default function PropertiesPage() {
                   <div>
                     <label className="mb-2 block text-sm font-medium">Comments (optional)</label>
                     <Textarea
-                      placeholder="Reason for rejection or hold..."
+                      placeholder="Write a message to the owner — reason for rejection, what to fix..."
                       value={viewComments}
                       onChange={(e) => setViewComments(e.target.value)}
                       rows={3}
                     />
+
+                    {/* The owner only hears about a comment if they have an
+                        address on file, so say which it is up front rather than
+                        after the save. */}
+                    {ownerEmail ? (
+                      <label className="mt-2 flex items-start gap-2.5 text-sm text-gray-700">
+                        <input
+                          type="checkbox"
+                          checked={notifyOwner}
+                          onChange={(e) => setNotifyOwner(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 rounded border-gray-300"
+                        />
+                        <span>
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            <Mail className="h-3.5 w-3.5 text-[#0b8be0]" />
+                            Email this comment to the owner
+                          </span>
+                          <span className="mt-0.5 block text-xs text-gray-500">
+                            A formal ToLet email will be sent to {ownerEmail}.
+                          </span>
+                        </span>
+                      </label>
+                    ) : (
+                      <p className="mt-2 flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
+                        <MailWarning className="mt-0.5 h-4 w-4 shrink-0" />
+                        This owner has no email address on file, so the comment
+                        will be saved but cannot be emailed to them.
+                      </p>
+                    )}
                   </div>
 
                   <DialogFooter className="px-0 pb-0">
@@ -672,6 +838,8 @@ export default function PropertiesPage() {
                           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                           Updating...
                         </>
+                      ) : isEditing ? (
+                        "Save Changes"
                       ) : (
                         "Update Status"
                       )}
