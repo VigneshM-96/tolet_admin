@@ -5,8 +5,10 @@ import {
   useGetPropertyByIdQuery,
   useUpdatePropertyStatusMutation,
   useDeletePropertyPhotoMutation,
-  useDeletePropertyMutation,
+  useClosePropertyMutation,
+  PROPERTY_CLOSE_REASONS,
   type Property,
+  type PropertyCloseReason,
   type PropertyDetail,
   type PropertyStatus,
 } from "@/redux/api/api";
@@ -33,7 +35,7 @@ import {
   CheckCircle,
   XCircle,
   AlertCircle,
-  Trash2,
+  Ban,
   RefreshCw,
   Eye,
   Pencil,
@@ -45,7 +47,16 @@ import { toast } from "sonner";
 import PropertyEditForm from "./_components/property-edit-form";
 import { diffEditableValues, toEditableValues } from "@/utils/property-edit";
 
-const PROPERTY_STATUSES: PropertyStatus[] = ["pending", "approved", "rejected", "hold"];
+const PROPERTY_STATUSES: PropertyStatus[] = ["pending", "approved", "rejected", "hold", "closed"];
+
+const closeReasonLabel = (reason?: PropertyCloseReason | null) =>
+  PROPERTY_CLOSE_REASONS.find((r) => r.value === reason)?.label ?? null;
+
+interface CloseModalState {
+  isOpen: boolean;
+  property: { _id: string; title: string } | null;
+  reason: PropertyCloseReason | null;
+}
 
 interface StatusModalState {
   isOpen: boolean;
@@ -200,7 +211,12 @@ export default function PropertiesPage() {
   });
 
   const [updateStatus, updateStatusState] = useUpdatePropertyStatusMutation();
-  const [deleteProperty, deleteState] = useDeletePropertyMutation();
+  const [closeProperty, closeState] = useClosePropertyMutation();
+  const [closeModal, setCloseModal] = useState<CloseModalState>({
+    isOpen: false,
+    property: null,
+    reason: null,
+  });
   const [deletePropertyPhoto] = useDeletePropertyPhotoMutation();
 
   useEffect(() => {
@@ -325,15 +341,21 @@ export default function PropertiesPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this property?")) return;
+  const handleOpenClose = (property: { _id: string; title: string }) => {
+    setCloseModal({ isOpen: true, property, reason: null });
+  };
+
+  const resetCloseModal = () => setCloseModal({ isOpen: false, property: null, reason: null });
+
+  // Closing replaces deletion: the record stays (and stays visible here under
+  // the Closed filter), and the owner's listing quota is not restored.
+  const handleConfirmClose = async () => {
+    if (!closeModal.property || !closeModal.reason) return;
 
     try {
-      await deleteProperty(id).unwrap();
-      toast.success("Property deleted");
-      if (viewPropertyId === id) {
-        closeViewModal();
-      }
+      await closeProperty({ id: closeModal.property._id, reason: closeModal.reason }).unwrap();
+      toast.success("Property closed");
+      resetCloseModal();
     } catch (err) {
       toast.error(getApiErrorMessage(err));
     }
@@ -345,6 +367,7 @@ export default function PropertiesPage() {
       rejected: "bg-red-100 text-red-800",
       pending: "bg-yellow-100 text-yellow-800",
       hold: "bg-blue-100 text-blue-800",
+      closed: "bg-gray-200 text-gray-700",
     };
     return colors[status] || "bg-gray-100 text-gray-800";
   };
@@ -355,12 +378,14 @@ export default function PropertiesPage() {
         return <CheckCircle className="w-4 h-4" />;
       case "rejected":
         return <XCircle className="w-4 h-4" />;
+      case "closed":
+        return <Ban className="w-4 h-4" />;
       default:
         return <AlertCircle className="w-4 h-4" />;
     }
   };
 
-  const busy = updateStatusState.isLoading || deleteState.isLoading;
+  const busy = updateStatusState.isLoading || closeState.isLoading;
 
   return (
     <div className="space-y-4">
@@ -368,7 +393,7 @@ export default function PropertiesPage() {
         <div>
           <h1 className="text-2xl font-bold text-[#191c1e]">Properties</h1>
           <p className="text-sm text-muted-foreground">
-            Review listings, update moderation status, or remove properties.
+            Review listings, update moderation status, or close properties.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
@@ -477,6 +502,11 @@ export default function PropertiesPage() {
                           {getStatusIcon(property.status)}
                           {property.status.charAt(0).toUpperCase() + property.status.slice(1)}
                         </button>
+                        {property.status === "closed" && closeReasonLabel(property.closeReason) && (
+                          <div className="mt-1 text-xs text-gray-500">
+                            {closeReasonLabel(property.closeReason)}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1">
@@ -488,15 +518,17 @@ export default function PropertiesPage() {
                           >
                             <Eye className="h-4 w-4" />
                           </button>
-                          <button
-                            type="button"
-                            title="Delete property"
-                            onClick={() => handleDelete(property._id)}
-                            disabled={deleteState.isLoading}
-                            className="rounded p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                          {property.status !== "closed" && (
+                            <button
+                              type="button"
+                              title="Close property"
+                              onClick={() => handleOpenClose(property)}
+                              disabled={closeState.isLoading}
+                              className="rounded p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                            >
+                              <Ban className="h-4 w-4" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -508,12 +540,19 @@ export default function PropertiesPage() {
         )}
       </div>
 
-      {properties.length >= 20 && (
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+      {/* Shown past page 1 even when the page is short, so there is always a way back. */}
+      {(page > 1 || properties.length >= 20) && (
+        <div className="flex items-center justify-end gap-2">
+          <span className="text-sm text-muted-foreground">Page {page}</span>
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
             Previous
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setPage((p) => p + 1)}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={properties.length < 20}
+            onClick={() => setPage((p) => p + 1)}
+          >
             Next
           </Button>
         </div>
@@ -546,6 +585,18 @@ export default function PropertiesPage() {
                     {buildPropertyTitle(propertyDetail)}
                   </h2>
                   <p className="text-xs text-gray-500">{propertyDetail._id}</p>
+                  {propertyDetail.status === "closed" && (
+                    <p className="mt-1 text-xs text-gray-600">
+                      Closed
+                      {propertyDetail.closedBy ? ` by ${propertyDetail.closedBy}` : ""}
+                      {propertyDetail.closedAt
+                        ? ` on ${new Date(propertyDetail.closedAt).toLocaleDateString("en-IN")}`
+                        : ""}
+                      {closeReasonLabel(propertyDetail.closeReason)
+                        ? ` — ${closeReasonLabel(propertyDetail.closeReason)}`
+                        : ""}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <span
@@ -765,6 +816,23 @@ export default function PropertiesPage() {
                       <AlertCircle className="mr-2 h-4 w-4" />
                       Hold
                     </Button>
+                    {propertyDetail.status !== "closed" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="text-red-600 hover:text-red-700"
+                        disabled={busy}
+                        onClick={() =>
+                          handleOpenClose({
+                            _id: propertyDetail._id,
+                            title: buildPropertyTitle(propertyDetail),
+                          })
+                        }
+                      >
+                        <Ban className="mr-2 h-4 w-4" />
+                        Close Property
+                      </Button>
+                    )}
                   </div>
 
                   <div>
@@ -920,6 +988,73 @@ export default function PropertiesPage() {
                     </>
                   ) : (
                     "Update Status"
+                  )}
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={closeModal.isOpen}
+        onOpenChange={(open) => {
+          if (!open && !closeState.isLoading) resetCloseModal();
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Why are you closing this property?</DialogTitle>
+          </DialogHeader>
+
+          {closeModal.property && (
+            <div className="space-y-4">
+              <p className="text-sm font-medium text-gray-900">{closeModal.property.title}</p>
+
+              <div className="space-y-2">
+                {PROPERTY_CLOSE_REASONS.map((option) => (
+                  <label
+                    key={option.value}
+                    className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors ${
+                      closeModal.reason === option.value
+                        ? "border-[#0b8be0] bg-blue-50"
+                        : "border-gray-200 hover:bg-gray-50"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="admin-close-reason"
+                      value={option.value}
+                      checked={closeModal.reason === option.value}
+                      onChange={() => setCloseModal((m) => ({ ...m, reason: option.value }))}
+                      className="h-4 w-4 accent-[#0b8be0]"
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </div>
+
+              <p className="text-xs text-gray-500">
+                The listing is removed from active listings but kept on record. It still counts
+                toward the owner&apos;s listing limit — closing does not restore a free listing.
+              </p>
+
+              <DialogFooter>
+                <Button variant="outline" onClick={resetCloseModal} disabled={closeState.isLoading}>
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={() => void handleConfirmClose()}
+                  disabled={!closeModal.reason || closeState.isLoading}
+                >
+                  {closeState.isLoading ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Closing...
+                    </>
+                  ) : (
+                    "Confirm Close"
                   )}
                 </Button>
               </DialogFooter>

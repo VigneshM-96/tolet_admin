@@ -46,9 +46,24 @@ type AdminProfileResponse = {
   data: Record<string, unknown>;
 };
 
-export type PropertyStatus = "pending" | "approved" | "rejected" | "hold";
+export type PropertyStatus = "pending" | "approved" | "rejected" | "hold" | "closed";
 
-export interface Property {
+export type PropertyCloseReason = "rented_out" | "rented_elsewhere" | "no_reason";
+
+export const PROPERTY_CLOSE_REASONS: { value: PropertyCloseReason; label: string }[] = [
+  { value: "rented_out", label: "Property rented out" },
+  { value: "rented_elsewhere", label: "Rented through another platform" },
+  { value: "no_reason", label: "Closing without providing a reason" },
+];
+
+/** Set when a listing is closed (closing replaces deletion). */
+export interface PropertyCloseInfo {
+  closeReason?: PropertyCloseReason | null;
+  closedAt?: string | null;
+  closedBy?: "owner" | "admin" | null;
+}
+
+export interface Property extends PropertyCloseInfo {
   _id: string;
   status: PropertyStatus;
   type?: "direct_owner" | "broker_property" | null;
@@ -69,7 +84,7 @@ export interface Property {
   } | null;
 }
 
-export interface PropertyDetail {
+export interface PropertyDetail extends PropertyCloseInfo {
   _id: string;
   status: PropertyStatus;
   comments?: string | null;
@@ -190,6 +205,8 @@ export interface PropertyNotificationResult {
 export interface UpdatePropertyStatusPayload extends PropertyEditableFields {
   /** Optional: a field edit does not have to restate the status. */
   status?: PropertyStatus;
+  /** Only read by the server when `status` is "closed". */
+  closeReason?: PropertyCloseReason | null;
   comments?: string;
   /** Defaults to true server-side; false saves the comment without emailing. */
   notifyOwner?: boolean;
@@ -668,6 +685,22 @@ export const api = createApi({
       invalidatesTags: ["Properties"],
     }),
 
+    closeProperty: builder.mutation<
+      { closed: boolean; alreadyClosed?: boolean; id: string },
+      { id: string; reason: PropertyCloseReason }
+    >({
+      query: ({ id, reason }) => ({
+        url: `/admin/property/${id}/close`,
+        method: "PATCH",
+        body: { reason },
+      }),
+      transformResponse: (response: {
+        success: boolean;
+        data: { closed: boolean; alreadyClosed?: boolean; id: string };
+      }) => response.data,
+      invalidatesTags: ["Properties"],
+    }),
+
     deleteProperty: builder.mutation<{ deleted: boolean; id: string }, string>({
       query: (id) => ({
         url: `/admin/property/${id}`,
@@ -1017,6 +1050,7 @@ export const {
   useUpdatePropertyStatusMutation,
   useDeletePropertyPhotoMutation,
   useDeletePropertyMutation,
+  useClosePropertyMutation,
   useBulkDeletePropertiesMutation,
   useGetPaymentsQuery,
   useGetPaymentByIdQuery,
