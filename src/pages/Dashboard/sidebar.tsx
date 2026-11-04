@@ -5,6 +5,7 @@ import {
   FileText,
   FolderTree,
   Home,
+  Mail,
   ScrollText,
   SquareTerminal,
   UserCog,
@@ -62,6 +63,12 @@ const NAV: NavItem[] = [
     title: "Properties",
     url: "/dashboard/properties",
     icon: Home,
+    roles: ["admin", "superadmin"],
+  },
+  {
+    title: "Contact Us",
+    url: "/dashboard/contact-us",
+    icon: Mail,
     roles: ["admin", "superadmin"],
   },
   {

@@ -14,6 +14,7 @@ import BlogCategoriesPage from "@/pages/Dashboard/Blog/categories";
 import EditBlogPage from "@/pages/Dashboard/Blog/edit";
 import LogsPage from "@/pages/Dashboard/LogsPage";
 import ExportsPage from "@/pages/Dashboard/ExportsPage";
+import ContactUsPage from "@/pages/Dashboard/ContactUsPage";
 import { ROUTES, landingPathForRole } from "./paths";
 import ProtectedRoute from "./ProtectedRoute";
 import { useSelector } from "react-redux";
@@ -78,6 +79,15 @@ export default function AppRoutes() {
             element={
               <ProtectedRoute allowedRoles={["admin", "superadmin"]}>
                 <PropertiesPage />
+              </ProtectedRoute>
+            }
+          />
+          {/* Messages carry personal details — scoped like users, matching the backend. */}
+          <Route
+            path={ROUTES.CONTACT_US}
+            element={
+              <ProtectedRoute allowedRoles={["admin", "superadmin"]}>
+                <ContactUsPage />
               </ProtectedRoute>
             }
           />

@@ -463,6 +463,65 @@ export interface AdminLogFilters {
   admins: { _id: string; name: string | null; email: string | null }[];
 }
 
+// ─── Contact Us messages ─────────────────────────────────────────────────────
+
+export type ContactStatus = "new" | "in_progress" | "resolved" | "closed";
+
+/** Mirrors INQUIRY_TYPES on the server and the website's form dropdown. */
+export const CONTACT_INQUIRY_TYPES = [
+  "General Inquiry",
+  "Property Listing",
+  "Rental Support",
+  "Technical Issue",
+  "Partnership",
+  "Report Issue",
+] as const;
+
+export type ContactInquiryType = (typeof CONTACT_INQUIRY_TYPES)[number];
+
+export interface ContactMessage {
+  _id: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  subject?: string | null;
+  inquiryType: ContactInquiryType;
+  message: string;
+  status: ContactStatus;
+  adminNotes?: string | null;
+  source: "website" | "admin";
+  ip?: string | null;
+  userAgent?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ContactListParams {
+  status?: ContactStatus;
+  inquiryType?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface ContactListResult {
+  data: ContactMessage[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+  /** Totals per status across the whole inbox, ignoring the current filters. */
+  counts: Partial<Record<ContactStatus, number>>;
+}
+
+export interface ContactPayload {
+  name?: string;
+  email?: string;
+  phone?: string;
+  subject?: string;
+  inquiryType?: ContactInquiryType;
+  message?: string;
+  status?: ContactStatus;
+  adminNotes?: string;
+}
+
 // ─── Data exports (superadmin only) ──────────────────────────────────────────
 
 export type ExportFormat = "csv" | "xlsx" | "pdf";
@@ -495,6 +554,7 @@ export interface ExportCatalog {
     userStatus: ExportFilterOption[];
     propertyStatus: ExportFilterOption[];
     paymentStatus: ExportFilterOption[];
+    contactStatus: ExportFilterOption[];
     sector: ExportFilterOption[];
     listingType: ExportFilterOption[];
     purpose: ExportFilterOption[];
@@ -1026,6 +1086,51 @@ export const api = createApi({
       invalidatesTags: ["Logs"],
     }),
 
+    getContacts: builder.query<ContactListResult, ContactListParams>({
+      query: ({ page = 1, limit = 20, ...rest } = {}) => {
+        const qp = new URLSearchParams();
+        for (const [k, v] of Object.entries(rest)) {
+          if (v !== undefined && v !== "") qp.set(k, String(v));
+        }
+        qp.set("page", String(page));
+        qp.set("limit", String(limit));
+        return `/admin/contact?${qp.toString()}`;
+      },
+      transformResponse: (r: { success: boolean; data: ContactListResult }) => r.data,
+      providesTags: ["Contact Us"],
+    }),
+
+    createContact: builder.mutation<ContactMessage, ContactPayload>({
+      query: (body) => ({ url: "/admin/contact", method: "POST", body }),
+      transformResponse: (r: { success: boolean; data: ContactMessage }) => r.data,
+      invalidatesTags: ["Contact Us"],
+    }),
+
+    updateContact: builder.mutation<ContactMessage, { id: string } & ContactPayload>({
+      query: ({ id, ...body }) => ({ url: `/admin/contact/${id}`, method: "PUT", body }),
+      transformResponse: (r: { success: boolean; data: ContactMessage }) => r.data,
+      invalidatesTags: ["Contact Us"],
+    }),
+
+    deleteContact: builder.mutation<{ deleted: boolean; id: string }, string>({
+      query: (id) => ({ url: `/admin/contact/${id}`, method: "DELETE" }),
+      transformResponse: (r: { success: boolean; data: { deleted: boolean; id: string } }) =>
+        r.data,
+      invalidatesTags: ["Contact Us"],
+    }),
+
+    bulkDeleteContacts: builder.mutation<
+      { requestedCount: number; deletedCount: number; ids: string[] },
+      string[]
+    >({
+      query: (ids) => ({ url: "/admin/contact/bulk", method: "DELETE", body: { ids } }),
+      transformResponse: (r: {
+        success: boolean;
+        data: { requestedCount: number; deletedCount: number; ids: string[] };
+      }) => r.data,
+      invalidatesTags: ["Contact Us"],
+    }),
+
     getExportCatalog: builder.query<ExportCatalog, void>({
       query: () => "/admin/export/reports",
       transformResponse: (r: { success: boolean; data: ExportCatalog }) => r.data,
@@ -1076,6 +1181,11 @@ export const {
   useGetAdminLogByIdQuery,
   useDeleteAdminLogMutation,
   useBulkDeleteAdminLogsMutation,
+  useGetContactsQuery,
+  useCreateContactMutation,
+  useUpdateContactMutation,
+  useDeleteContactMutation,
+  useBulkDeleteContactsMutation,
   useGetExportCatalogQuery,
   useGetExportPreviewQuery,
 } = api;

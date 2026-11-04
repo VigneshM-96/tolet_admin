@@ -26,6 +26,7 @@ import {
   FileText,
   Loader2,
   LogIn,
+  Mail,
   RefreshCw,
   ShieldCheck,
   Table as TableIcon,
@@ -41,6 +42,7 @@ const REPORT_ICONS: Record<string, typeof Users> = {
   logins: LogIn,
   properties: Building2,
   payments: CreditCard,
+  contacts: Mail,
   summary: BarChart3,
 };
 
@@ -127,6 +129,7 @@ export default function ExportsPage() {
     if (report.key === "users") return catalog.filterOptions.userStatus;
     if (report.key === "properties") return catalog.filterOptions.propertyStatus;
     if (report.key === "payments") return catalog.filterOptions.paymentStatus;
+    if (report.key === "contacts") return catalog.filterOptions.contactStatus ?? [];
     return [];
   }, [catalog, report]);
 

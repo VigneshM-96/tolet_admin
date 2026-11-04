@@ -11,6 +11,7 @@ export const ROUTES = {
   BLOGS_EDIT: "/dashboard/blogs/edit/:id",
   LOGS: "/dashboard/logs",
   EXPORTS: "/dashboard/exports",
+  CONTACT_US: "/dashboard/contact-us",
 } as const;
 
 /**
