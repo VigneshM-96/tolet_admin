@@ -36,7 +36,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
         }
         return true;
     };
-
+//kkfddk
     const handleFileSelect = () => {
         if (!disabled) fileInputRef.current?.click();
     };

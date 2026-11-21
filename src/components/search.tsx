@@ -11,6 +11,7 @@ interface Props {
 export function Search({ className = '', placeholder = 'Search' }: Props) {
   // const { setOpen } = useSearchParams()
   // console.log(first)
+  // const [open, setOpen] = useState(false)
   return (
     <Button
       variant='outline'
