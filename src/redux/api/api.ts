@@ -327,8 +327,32 @@ export interface AppUser {
   createdAt: string | null;
 }
 
+/** A landlord's or broker's listing allowance, as computed by the server. */
+export interface ListingQuota {
+  /** Every listing the user has ever created (free and paid). */
+  used: number;
+  /** Standard free listings + every admin-granted bonus listing. */
+  freeLimit: number;
+  /** Free listings still available (standard + bonus). */
+  remaining: number;
+  nextIsFree: boolean;
+  /** The standard free allowance every user gets. */
+  baseFreeLimit: number;
+  baseRemaining: number;
+  /** Admin-granted bonus listings still available. */
+  bonusCredits: number;
+  /** Admin-granted bonus listings already used. */
+  bonusUsed: number;
+  freeUsed: number;
+}
+
+/** Exactly one of: add n more, or set to exactly n. */
+export type ListingCreditsPayload = { add: number } | { set: number };
+
 export interface UserDetail {
   _id: string;
+  /** Only for landlords and brokers; null for tenants. */
+  listingQuota?: ListingQuota | null;
   name?: string | null;
   email?: string | null;
   phone?: string | null;
@@ -906,6 +930,7 @@ export const api = createApi({
           idBack: (data.idBack as string | null) ?? null,
           createdAt: (data.createdAt as string | null) ?? null,
           updatedAt: (data.updatedAt as string | null) ?? null,
+          listingQuota: (data.listingQuota as ListingQuota | null) ?? null,
         };
       },
       providesTags: (_result, _error, id) => [{ type: "Users", id }],
@@ -919,6 +944,22 @@ export const api = createApi({
       }),
       transformResponse: (response: { success: boolean; data: Record<string, unknown> }) =>
         response.data,
+      invalidatesTags: ["Users"],
+    }),
+
+    updateListingCredits: builder.mutation<
+      { userId: string; listingQuota: ListingQuota },
+      { id: string } & ListingCreditsPayload
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/admin/user/${id}/listing-credits`,
+        method: "PATCH",
+        body,
+      }),
+      transformResponse: (response: {
+        success: boolean;
+        data: { userId: string; listingQuota: ListingQuota };
+      }) => response.data,
       invalidatesTags: ["Users"],
     }),
 
@@ -1166,6 +1207,7 @@ export const {
   useGetUsersQuery,
   useGetUserByIdQuery,
   useUpdateUserMutation,
+  useUpdateListingCreditsMutation,
   useDeleteUserMutation,
   useBulkDeleteUsersMutation,
   useGetAdminsQuery,

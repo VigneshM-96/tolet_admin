@@ -35,8 +35,10 @@ import {
   FileText,
   Maximize2,
   X,
+  Gift,
 } from "lucide-react";
 import { toast } from "sonner";
+import ListingCreditsDialog, { ListingQuotaSummary } from "./ListingCreditsDialog";
 
 const USER_STATUSES: UserStatus[] = ["Active", "Inactive"];
 const USER_ROLES: UserRole[] = ["tenant", "landlord", "broker"];
@@ -310,6 +312,7 @@ export default function UsersPage() {
   const [viewChannelPartner, setViewChannelPartner] = useState(false);
   const [viewKycVerified, setViewKycVerified] = useState(false);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
+  const [creditsUser, setCreditsUser] = useState<{ id: string; label: string } | null>(null);
 
   const { data: users = [], isLoading, isFetching, error, refetch } = useGetUsersQuery({
     status: statusFilter || undefined,
@@ -572,6 +575,19 @@ export default function UsersPage() {
                           >
                             <Eye className="h-4 w-4" />
                           </button>
+                          {(user.role === "landlord" || user.role === "broker") && (
+                            <button
+                              type="button"
+                              title="Free listing credits"
+                              disabled={busy}
+                              onClick={() =>
+                                setCreditsUser({ id: user._id, label: user.name || user.email || user._id })
+                              }
+                              className="rounded p-1.5 text-emerald-600 hover:bg-emerald-50 disabled:opacity-50"
+                            >
+                              <Gift className="h-4 w-4" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             title="Delete user"
@@ -752,6 +768,28 @@ export default function UsersPage() {
                 </DetailSection>
               </div>
 
+              {userDetail.listingQuota && (
+                <section className="rounded-lg border border-emerald-200 bg-emerald-50 p-4">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-gray-900">Free Listing Credits</h3>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        setCreditsUser({
+                          id: userDetail._id,
+                          label: userDetail.name || userDetail.email || userDetail._id,
+                        })
+                      }
+                    >
+                      <Gift className="mr-2 h-4 w-4" />
+                      Manage credits
+                    </Button>
+                  </div>
+                  <ListingQuotaSummary quota={userDetail.listingQuota} />
+                </section>
+              )}
+
               <section className="rounded-lg border border-blue-200 bg-blue-50 p-4">
                 <h3 className="mb-3 text-sm font-semibold text-gray-900">Manage User</h3>
                 <div className="space-y-4">
@@ -865,6 +903,12 @@ export default function UsersPage() {
       </Dialog>
 
       <DocumentLightbox target={preview} onClose={() => setPreview(null)} />
+
+      <ListingCreditsDialog
+        userId={creditsUser?.id ?? null}
+        userLabel={creditsUser?.label}
+        onClose={() => setCreditsUser(null)}
+      />
     </div>
   );
 }
