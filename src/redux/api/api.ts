@@ -76,6 +76,8 @@ export interface Property extends PropertyCloseInfo {
   apartmentType?: string | null;
   bedRoomCount?: number | null;
   createdAt?: string | null;
+  /** Unique detail-page views */
+  viewCount?: number;
   owner?: {
     _id: string;
     name?: string | null;
@@ -135,6 +137,8 @@ export interface PropertyDetail extends PropertyCloseInfo {
   } | null;
   createdAt?: string | null;
   updatedAt?: string | null;
+  /** Unique detail-page views */
+  viewCount?: number;
 }
 
 export interface PropertyListParams {
@@ -422,6 +426,12 @@ export interface DashboardSummary {
   pendingApprovals: number;
   pendingProperties: number;
   pendingUserApprovals: number;
+  /** Unique listing views across all owners */
+  totalPropertyViews: number;
+  /** Unique views on listings owned by landlords */
+  landlordPropertyViews: number;
+  /** Unique views on listings owned by channel partners (role `broker`) */
+  channelPartnerPropertyViews: number;
 }
 
 export interface DashboardChartPoint {

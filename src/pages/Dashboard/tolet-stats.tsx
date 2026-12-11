@@ -1,4 +1,4 @@
-import { Building2, CreditCard, Home, Users } from "lucide-react";
+import { Building2, CreditCard, Eye, Handshake, Home, Users } from "lucide-react";
 import { useState } from "react";
 import type { DashboardChartPeriod } from "@/redux/api/api";
 import {
@@ -59,6 +59,25 @@ export function ToletDashboardStats() {
     },
   ];
 
+  const viewCards = [
+    {
+      title: "Total Property Views",
+      value: summary?.totalPropertyViews ?? 0,
+      icon: <Eye className="h-5 w-5" />,
+      to: ROUTES.PROPERTIES,
+    },
+    {
+      title: "Landlord Property Views",
+      value: summary?.landlordPropertyViews ?? 0,
+      icon: <Home className="h-5 w-5" />,
+    },
+    {
+      title: "Channel Partner Property Views",
+      value: summary?.channelPartnerPropertyViews ?? 0,
+      icon: <Handshake className="h-5 w-5" />,
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <div>
@@ -80,6 +99,25 @@ export function ToletDashboardStats() {
             error={summaryError}
           />
         ))}
+      </div>
+
+      <div>
+        <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Unique Property Views
+        </p>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {viewCards.map((item) => (
+            <StatCard
+              key={item.title}
+              title={item.title}
+              value={item.value}
+              icon={item.icon}
+              to={item.to}
+              isLoading={summaryLoading}
+              error={summaryError}
+            />
+          ))}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">

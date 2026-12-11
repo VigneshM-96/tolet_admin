@@ -452,6 +452,7 @@ export default function PropertiesPage() {
                   <th className="px-4 py-3 text-left font-medium">Owner</th>
                   <th className="px-4 py-3 text-left font-medium">City</th>
                   <th className="px-4 py-3 text-left font-medium">Rent</th>
+                  <th className="px-4 py-3 text-left font-medium">Views</th>
                   <th className="px-4 py-3 text-left font-medium">Status</th>
                   <th className="px-4 py-3 text-left font-medium">Actions</th>
                 </tr>
@@ -459,7 +460,7 @@ export default function PropertiesPage() {
               <tbody className="divide-y divide-gray-200">
                 {properties.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-10 text-center text-gray-500">
+                    <td colSpan={8} className="px-4 py-10 text-center text-gray-500">
                       No properties found
                     </td>
                   </tr>
@@ -492,6 +493,12 @@ export default function PropertiesPage() {
                       <td className="px-4 py-3">{property.city || "N/A"}</td>
                       <td className="px-4 py-3">
                         {property.price != null ? `₹${property.price.toLocaleString("en-IN")}` : "N/A"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center gap-1 tabular-nums text-gray-900">
+                          <Eye className="h-3.5 w-3.5 text-gray-400" />
+                          {property.viewCount ?? 0}
+                        </span>
                       </td>
                       <td className="px-4 py-3">
                         <button
@@ -708,6 +715,7 @@ export default function PropertiesPage() {
                   <DetailRow label="Apartment Type" value={capitalize(propertyDetail.apartmentType)} />
                   <DetailRow label="Available From" value={propertyDetail.availableFrom} />
                   <DetailRow label="Listed On" value={formatDate(propertyDetail.createdAt)} />
+                  <DetailRow label="Unique Views" value={propertyDetail.viewCount ?? 0} />
                 </DetailSection>
 
                 <DetailSection title="Property Specs">
