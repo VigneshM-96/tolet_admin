@@ -259,14 +259,7 @@ export default function PropertiesPage() {
     return new Date(dateB || 0).getTime() - new Date(dateA || 0).getTime();
   });
 
-  const handleSellStatusChange = async (item: SellAdminListing, status: PropertyStatus) => {
-    try {
-      await updateSellStatus({ id: item._id, status }).unwrap();
-      toast.success(`Sale listing ${status}`);
-    } catch (err) {
-      toast.error(getApiErrorMessage(err));
-    }
-  };
+
 
   const {
     data: propertyDetail,
