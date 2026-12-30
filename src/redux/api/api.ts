@@ -49,6 +49,10 @@ type AdminProfileResponse = {
 export type PropertyStatus = "pending" | "approved" | "rejected" | "hold" | "closed";
 
 export type PropertyCloseReason = "rented_out" | "rented_elsewhere" | "no_reason";
+export type SellPropertyCloseReason =
+  | "sold_out"
+  | "sold_elsewhere"
+  | "no_reason";
 
 export const PROPERTY_CLOSE_REASONS: { value: PropertyCloseReason; label: string }[] = [
   { value: "rented_out", label: "Property rented out" },
@@ -683,6 +687,41 @@ export const downloadExport = async (
   return { fileName, size: blob.size };
 };
 
+export interface SellAdminListing {
+  _id: string;
+  title: string;
+  status: PropertyStatus;
+  listingType?: string | null;
+  propertyCategory?: string | null;
+  propertySubType?: string | null;
+  city?: string | null;
+  locality?: string | null;
+  expectedPrice?: number | null;
+  photoCount?: number;
+  viewCount?: number;
+  cover?: string | null;
+  submittedAt?: string | null;
+  createdAt?: string | null;
+  owner?: {
+    _id?: string;
+    name?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    role?: string | null;
+  } | null;
+}
+
+export interface SellAdminListResponse {
+  items: SellAdminListing[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  counts: Record<string, number>;
+}
+
 export const api = createApi({
   reducerPath: "api",
   baseQuery: baseQueryWithLogout,
@@ -703,6 +742,7 @@ export const api = createApi({
     "Locations",
     "Unsubscribers",
     "Properties",
+    "SellProperties",
     "Payments",
     "Admins",
     "Logs",
@@ -722,6 +762,59 @@ export const api = createApi({
         },
       }),
     }),
+
+    getAdminSellProperties: builder.query<SellAdminListResponse, PropertyListParams>({
+      query: ({ status, search, page = 1, limit = 20 } = {}) => {
+        const queryParams = new URLSearchParams();
+        if (status) queryParams.set("status", status);
+        if (search) queryParams.set("search", search);
+        queryParams.set("page", String(page));
+        queryParams.set("limit", String(limit));
+        return `/admin/sell-property?${queryParams.toString()}`;
+      },
+      transformResponse: (response: { success: boolean; data: SellAdminListResponse }) =>
+        response.data,
+      providesTags: ["SellProperties"],
+    }),
+
+
+    getAdminSellPropertyById: builder.query<Record<string, any>, string>({
+  query: (id) => `/admin/sell-property/${id}`,
+  transformResponse: (response: { success: boolean; data: Record<string, any> }) =>
+    response.data,
+  providesTags: (_result, _error, id) => [{ type: "SellProperties", id }],
+}),
+
+    updateAdminSellPropertyStatus: builder.mutation<
+      SellAdminListing,
+      { id: string; status: PropertyStatus; comments?: string }
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/admin/sell-property/${id}/status`,
+        method: "PATCH",
+        body,
+      }),
+      transformResponse: (response: { success: boolean; data: SellAdminListing }) =>
+        response.data,
+      invalidatesTags: ["SellProperties"],
+    }),
+
+
+    closeAdminSellProperty: builder.mutation<
+  Record<string, any>,
+  { id: string; reason: SellPropertyCloseReason }
+>({
+  query: ({ id, reason }) => ({
+    url: `/admin/sell-property/${id}/close`,
+    method: "PATCH",
+    body: { reason },
+  }),
+  transformResponse: (response: {
+    success: boolean;
+    data: Record<string, any>;
+  }) => response.data,
+  invalidatesTags: ["SellProperties"],
+}),
 
     getProperties: builder.query<Property[], PropertyListParams>({
       query: ({ status, search, page = 1, limit = 20 } = {}) => {
@@ -1202,6 +1295,10 @@ export const api = createApi({
 export const {
   useCheckTokenExpiryQuery,
   useGetPropertiesQuery,
+  useGetAdminSellPropertiesQuery,
+  useGetAdminSellPropertyByIdQuery,
+  useUpdateAdminSellPropertyStatusMutation,
+  useCloseAdminSellPropertyMutation,
   useGetPropertyByIdQuery,
   useUpdatePropertyStatusMutation,
   useDeletePropertyPhotoMutation,

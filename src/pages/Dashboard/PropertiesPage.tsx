@@ -2,15 +2,21 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   useGetPropertiesQuery,
+  useGetAdminSellPropertiesQuery,
+  useGetAdminSellPropertyByIdQuery,
+  useUpdateAdminSellPropertyStatusMutation,
   useGetPropertyByIdQuery,
   useUpdatePropertyStatusMutation,
   useDeletePropertyPhotoMutation,
   useClosePropertyMutation,
+  useCloseAdminSellPropertyMutation,
   PROPERTY_CLOSE_REASONS,
   type Property,
   type PropertyCloseReason,
+  type SellPropertyCloseReason,
   type PropertyDetail,
   type PropertyStatus,
+  type SellAdminListing,
 } from "@/redux/api/api";
 import type { PropertyEditableFields } from "@/redux/api/api";
 import {
@@ -52,15 +58,23 @@ const PROPERTY_STATUSES: PropertyStatus[] = ["pending", "approved", "rejected", 
 const closeReasonLabel = (reason?: PropertyCloseReason | null) =>
   PROPERTY_CLOSE_REASONS.find((r) => r.value === reason)?.label ?? null;
 
+const SELL_CLOSE_REASONS: { value: SellPropertyCloseReason; label: string }[] = [
+  { value: "sold_out", label: "Property sold" },
+  { value: "sold_elsewhere", label: "Sold elsewhere" },
+  { value: "no_reason", label: "Closing without providing a reason" },
+];
+
 interface CloseModalState {
   isOpen: boolean;
   property: { _id: string; title: string } | null;
-  reason: PropertyCloseReason | null;
+  kind: "rental" | "sell";
+  reason: PropertyCloseReason | SellPropertyCloseReason | null;
 }
 
 interface StatusModalState {
   isOpen: boolean;
-  property: Property | null;
+  property: Property | SellAdminListing | null;
+  kind: "rental" | "sell";
   status: PropertyStatus;
   comments: string;
 }
@@ -143,6 +157,12 @@ function buildPropertyTitle(property: PropertyDetail | Property) {
     : `Property${loc ? ` in ${loc}` : ""}`;
 }
 
+
+function getNestedValue(source: Record<string, any> | undefined, path: string): any {
+  if (!source) return undefined;
+  return path.split(".").reduce((value, key) => value?.[key], source);
+}
+
 function DetailRow({ label, value }: { label: string; value?: string | number | boolean | null }) {
   if (value === undefined || value === null || value === "") return null;
 
@@ -180,7 +200,9 @@ export default function PropertiesPage() {
     return PROPERTY_STATUSES.includes(s as PropertyStatus) ? (s as PropertyStatus) : "";
   });
   const [search, setSearch] = useState("");
+  const [listingType, setListingType] = useState<"all" | "rental" | "sell">("all");
   const [viewPropertyId, setViewPropertyId] = useState<string | null>(null);
+  const [viewListingType, setViewListingType] = useState<"rental" | "sell">("rental");
   const [viewStatus, setViewStatus] = useState<PropertyStatus>("pending");
   const [viewComments, setViewComments] = useState("");
   const [notifyOwner, setNotifyOwner] = useState(true);
@@ -189,38 +211,95 @@ export default function PropertiesPage() {
   const [originalValues, setOriginalValues] = useState<PropertyEditableFields>({});
   const [pendingPhotoId, setPendingPhotoId] = useState<string | null>(null);
   const [statusModal, setStatusModal] = useState<StatusModalState>({
-    isOpen: false,
-    property: null,
-    status: "pending",
-    comments: "",
+  isOpen: false,
+  property: null,
+  kind: "rental",
+  status: "pending",
+  comments: "",
+});
+
+  const {
+    data: properties = [],
+    isLoading: rentalsLoading,
+    isFetching: rentalsFetching,
+    error: rentalsError,
+    refetch: refetchRentals,
+  } = useGetPropertiesQuery(
+    { status: statusFilter || undefined, search: search || undefined, page, limit: 20 },
+    { skip: listingType === "sell" },
+  );
+
+  const {
+    data: sellResponse,
+    isLoading: sellLoading,
+    isFetching: sellFetching,
+    error: sellError,
+    refetch: refetchSell,
+  } = useGetAdminSellPropertiesQuery(
+    { status: statusFilter || undefined, search: search || undefined, page, limit: 20 },
+    { skip: listingType === "rental" },
+  );
+
+  const isLoading = (listingType !== "sell" && rentalsLoading) || (listingType !== "rental" && sellLoading);
+  const isFetching = rentalsFetching || sellFetching;
+  const error = (listingType !== "sell" ? rentalsError : undefined) || (listingType !== "rental" ? sellError : undefined);
+  const refetch = () => {
+    if (listingType !== "sell") void refetchRentals();
+    if (listingType !== "rental") void refetchSell();
+  };
+
+
+  type CombinedRow = { kind: "rental"; item: Property } | { kind: "sell"; item: SellAdminListing };
+  const combinedRows: CombinedRow[] = [
+    ...(listingType !== "sell" ? properties.map((item) => ({ kind: "rental" as const, item })) : []),
+    ...(listingType !== "rental" ? (sellResponse?.items ?? []).map((item) => ({ kind: "sell" as const, item })) : []),
+  ].sort((a, b) => {
+    const dateA = a.kind === "rental" ? a.item.createdAt : a.item.submittedAt || a.item.createdAt;
+    const dateB = b.kind === "rental" ? b.item.createdAt : b.item.submittedAt || b.item.createdAt;
+    return new Date(dateB || 0).getTime() - new Date(dateA || 0).getTime();
   });
 
-  const { data: properties = [], isLoading, isFetching, error, refetch } = useGetPropertiesQuery({
-    status: statusFilter || undefined,
-    search: search || undefined,
-    page,
-    limit: 20,
-  });
+  const handleSellStatusChange = async (item: SellAdminListing, status: PropertyStatus) => {
+    try {
+      await updateSellStatus({ id: item._id, status }).unwrap();
+      toast.success(`Sale listing ${status}`);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err));
+    }
+  };
 
   const {
     data: propertyDetail,
     isLoading: detailLoading,
     error: detailError,
   } = useGetPropertyByIdQuery(viewPropertyId!, {
-    skip: !viewPropertyId,
+    skip: !viewPropertyId || viewListingType !== "rental",
+  });
+
+  const {
+    data: sellPropertyDetail,
+    isLoading: sellDetailLoading,
+    error: sellDetailError,
+  } = useGetAdminSellPropertyByIdQuery(viewPropertyId!, {
+    skip: !viewPropertyId || viewListingType !== "sell",
   });
 
   const [updateStatus, updateStatusState] = useUpdatePropertyStatusMutation();
+  
   const [closeProperty, closeState] = useClosePropertyMutation();
+  const [closeSellProperty, closeSellState] = useCloseAdminSellPropertyMutation();
+
+  const [updateSellStatus, updateSellStatusState] = useUpdateAdminSellPropertyStatusMutation();
   const [closeModal, setCloseModal] = useState<CloseModalState>({
     isOpen: false,
     property: null,
+    kind: "rental",
     reason: null,
   });
   const [deletePropertyPhoto] = useDeletePropertyPhotoMutation();
 
   useEffect(() => {
-    if (propertyDetail) {
+    if (viewListingType === "rental" && propertyDetail) {
       setViewStatus(propertyDetail.status ?? "pending");
       setViewComments(propertyDetail.comments ?? "");
       // Two copies: one the admin edits, one to diff against on save so only
@@ -231,17 +310,25 @@ export default function PropertiesPage() {
     }
   }, [propertyDetail]);
 
-  const handleStatusClick = (property: Property) => {
-    setStatusModal({
-      isOpen: true,
-      property,
-      status: property.status,
-      comments: "",
-    });
-  };
+ const handleStatusClick = (
+  property: Property | SellAdminListing,
+  kind: "rental" | "sell"
+) => {
+  setStatusModal({
+    isOpen: true,
+    property,
+    kind,
+    status: property.status,
+    comments: "",
+  });
+};
 
-  const handleViewClick = (property: Property) => {
+  const handleViewClick = (
+    property: Property | SellAdminListing,
+    kind: "rental" | "sell",
+  ) => {
     setViewPropertyId(property._id);
+    setViewListingType(kind);
     setViewStatus(property.status);
     setViewComments("");
     setIsEditing(false);
@@ -250,6 +337,7 @@ export default function PropertiesPage() {
 
   const closeViewModal = () => {
     setViewPropertyId(null);
+    setViewListingType("rental");
     setViewStatus("pending");
     setViewComments("");
     setIsEditing(false);
@@ -259,9 +347,18 @@ export default function PropertiesPage() {
   };
 
   const handleUpdateStatus = async () => {
-    if (!statusModal.property) return;
+  if (!statusModal.property) return;
 
-    try {
+  try {
+    if (statusModal.kind === "sell") {
+      await updateSellStatus({
+        id: statusModal.property._id,
+        status: statusModal.status,
+        comments: statusModal.comments || undefined,
+      }).unwrap();
+
+      toast.success(`Sale listing ${statusModal.status}`);
+    } else {
       await updateStatus({
         id: statusModal.property._id,
         status: statusModal.status,
@@ -269,11 +366,19 @@ export default function PropertiesPage() {
       }).unwrap();
 
       toast.success("Property status updated");
-      setStatusModal({ isOpen: false, property: null, status: "pending", comments: "" });
-    } catch (err) {
-      toast.error(getApiErrorMessage(err));
     }
-  };
+
+    setStatusModal({
+      isOpen: false,
+      property: null,
+      kind: "rental",
+      status: "pending",
+      comments: "",
+    });
+  } catch (err) {
+    toast.error(getApiErrorMessage(err));
+  }
+};
 
   const ownerEmail = propertyDetail?.user?.email?.trim() || "";
 
@@ -312,14 +417,23 @@ export default function PropertiesPage() {
 
   const handleViewStatusUpdate = async (status?: PropertyStatus) => {
     if (!viewPropertyId) return;
-
     const nextStatus = status ?? viewStatus;
-    // Only what actually changed — see diffEditableValues for why.
-    const changedFields = isEditing
-      ? diffEditableValues(originalValues, editValues)
-      : {};
 
     try {
+      if (viewListingType === "sell") {
+        await updateSellStatus({
+          id: viewPropertyId,
+          status: nextStatus,
+          comments: viewComments || undefined,
+        }).unwrap();
+        setViewStatus(nextStatus);
+        toast.success(`Sale listing ${nextStatus}`);
+        return;
+      }
+
+      const changedFields = isEditing
+        ? diffEditableValues(originalValues, editValues)
+        : {};
       const result = await updateStatus({
         id: viewPropertyId,
         status: nextStatus,
@@ -331,21 +445,22 @@ export default function PropertiesPage() {
       const note = describeNotification(result.notification);
       if (note) toast.info(note);
       setIsEditing(false);
-
       toast.success(`Property ${nextStatus}`);
-      if (status) {
-        setViewStatus(status);
-      }
+      if (status) setViewStatus(status);
     } catch (err) {
       toast.error(getApiErrorMessage(err));
     }
   };
 
-  const handleOpenClose = (property: { _id: string; title: string }) => {
-    setCloseModal({ isOpen: true, property, reason: null });
+  const handleOpenClose = (
+    property: { _id: string; title: string },
+    kind: "rental" | "sell",
+  ) => {
+    setCloseModal({ isOpen: true, property, kind, reason: null });
   };
 
-  const resetCloseModal = () => setCloseModal({ isOpen: false, property: null, reason: null });
+  const resetCloseModal = () =>
+    setCloseModal({ isOpen: false, property: null, kind: "rental", reason: null });
 
   // Closing replaces deletion: the record stays (and stays visible here under
   // the Closed filter), and the owner's listing quota is not restored.
@@ -353,8 +468,22 @@ export default function PropertiesPage() {
     if (!closeModal.property || !closeModal.reason) return;
 
     try {
-      await closeProperty({ id: closeModal.property._id, reason: closeModal.reason }).unwrap();
-      toast.success("Property closed");
+      if (closeModal.kind === "sell") {
+        await closeSellProperty({
+          id: closeModal.property._id,
+          reason: closeModal.reason as SellPropertyCloseReason,
+        }).unwrap();
+        toast.success("Sale listing closed");
+        void refetchSell();
+      } else {
+        await closeProperty({
+          id: closeModal.property._id,
+          reason: closeModal.reason as PropertyCloseReason,
+        }).unwrap();
+        toast.success("Rental property closed");
+        void refetchRentals();
+      }
+
       resetCloseModal();
     } catch (err) {
       toast.error(getApiErrorMessage(err));
@@ -385,7 +514,7 @@ export default function PropertiesPage() {
     }
   };
 
-  const busy = updateStatusState.isLoading || closeState.isLoading;
+  const busy = updateStatusState.isLoading || closeState.isLoading || closeSellState.isLoading;
 
   return (
     <div className="space-y-4">
@@ -414,6 +543,19 @@ export default function PropertiesPage() {
           }}
           className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
         />
+        <select
+          value={listingType}
+          onChange={(e) => {
+            setListingType(e.target.value as "all" | "rental" | "sell");
+            setPage(1);
+          }}
+          className="rounded-md border border-gray-300 px-3 py-2 text-sm"
+          aria-label="Listing type"
+        >
+          <option value="all">All Listing Types</option>
+          <option value="rental">Rental</option>
+          <option value="sell">Sell</option>
+        </select>
         <select
           value={statusFilter}
           onChange={(e) => {
@@ -451,22 +593,30 @@ export default function PropertiesPage() {
                   <th className="px-4 py-3 text-left font-medium">Property</th>
                   <th className="px-4 py-3 text-left font-medium">Owner</th>
                   <th className="px-4 py-3 text-left font-medium">City</th>
-                  <th className="px-4 py-3 text-left font-medium">Rent</th>
+                  <th className="px-4 py-3 text-left font-medium">Price</th>
                   <th className="px-4 py-3 text-left font-medium">Views</th>
                   <th className="px-4 py-3 text-left font-medium">Status</th>
                   <th className="px-4 py-3 text-left font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
-                {properties.length === 0 ? (
+                {combinedRows.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="px-4 py-10 text-center text-gray-500">
-                      No properties found
+                      No listings found
                     </td>
                   </tr>
                 ) : (
-                  properties.map((property) => (
-                    <tr key={property._id} className="hover:bg-gray-50">
+                  combinedRows.map((row) => {
+                    const property = row.item;
+                    const isSell = row.kind === "sell";
+                    const title = property.title;
+                    const locality = property.locality;
+                    const ownerName = property.owner?.name;
+                    const ownerPhone = property.owner?.phone;
+                    const price = isSell ? (property as SellAdminListing).expectedPrice : (property as Property).price;
+                    return (
+                    <tr key={`${row.kind}-${property._id}`} className="hover:bg-gray-50">
                       <td className="px-4 py-3">
                         <Tooltip>
                           <TooltipTrigger asChild>
@@ -481,18 +631,23 @@ export default function PropertiesPage() {
                         </Tooltip>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-medium text-gray-900">{property.title}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-gray-900">{title}</span>
+                          <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${isSell ? "bg-purple-100 text-purple-700" : "bg-blue-100 text-blue-700"}`}>
+                            {isSell ? "Sell" : "Rental"}
+                          </span>
+                        </div>
                         <div className="text-xs text-gray-500">
-                          {property.propertyType ?? "—"} · {property.locality ?? "—"}
+                          {(isSell ? (property as SellAdminListing).propertyCategory : (property as Property).propertyType) ?? "—"} · {locality ?? "—"}
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="text-gray-900">{property.owner?.name || "N/A"}</div>
-                        <div className="text-xs text-gray-500">{property.owner?.phone || "—"}</div>
+                        <div className="text-gray-900">{ownerName || "N/A"}</div>
+                        <div className="text-xs text-gray-500">{ownerPhone || "—"}</div>
                       </td>
                       <td className="px-4 py-3">{property.city || "N/A"}</td>
                       <td className="px-4 py-3">
-                        {property.price != null ? `₹${property.price.toLocaleString("en-IN")}` : "N/A"}
+                        {price != null ? `₹${price.toLocaleString("en-IN")}` : "N/A"}
                       </td>
                       <td className="px-4 py-3">
                         <span className="inline-flex items-center gap-1 tabular-nums text-gray-900">
@@ -503,15 +658,21 @@ export default function PropertiesPage() {
                       <td className="px-4 py-3">
                         <button
                           type="button"
-                          onClick={() => handleStatusClick(property)}
+                          onClick={() =>
+  handleStatusClick(
+    property as Property | SellAdminListing,
+    isSell ? "sell" : "rental"
+  )
+}
                           className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1 text-xs font-medium hover:opacity-80 ${getStatusColor(property.status)}`}
                         >
                           {getStatusIcon(property.status)}
                           {property.status.charAt(0).toUpperCase() + property.status.slice(1)}
                         </button>
-                        {property.status === "closed" && closeReasonLabel(property.closeReason) && (
+                        
+                        {!isSell && property.status === "closed" && closeReasonLabel((property as Property).closeReason) && (
                           <div className="mt-1 text-xs text-gray-500">
-                            {closeReasonLabel(property.closeReason)}
+                            {closeReasonLabel((property as Property).closeReason)}
                           </div>
                         )}
                       </td>
@@ -519,8 +680,8 @@ export default function PropertiesPage() {
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
-                            title="View property details"
-                            onClick={() => handleViewClick(property)}
+                            title="View listing details"
+                            onClick={() => handleViewClick(property, isSell ? "sell" : "rental")}
                             className="rounded p-1.5 text-[#0b8be0] hover:bg-blue-50"
                           >
                             <Eye className="h-4 w-4" />
@@ -528,9 +689,9 @@ export default function PropertiesPage() {
                           {property.status !== "closed" && (
                             <button
                               type="button"
-                              title="Close property"
-                              onClick={() => handleOpenClose(property)}
-                              disabled={closeState.isLoading}
+                              title={isSell ? "Close sale listing" : "Close rental property"}
+                              onClick={() => handleOpenClose(property, isSell ? "sell" : "rental")}
+                              disabled={closeState.isLoading || closeSellState.isLoading}
                               className="rounded p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
                             >
                               <Ban className="h-4 w-4" />
@@ -539,7 +700,8 @@ export default function PropertiesPage() {
                         </div>
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -557,7 +719,11 @@ export default function PropertiesPage() {
           <Button
             variant="outline"
             size="sm"
-            disabled={properties.length < 20}
+            disabled={
+              (listingType === "rental" && properties.length < 20) ||
+              (listingType === "sell" && (sellResponse?.items.length ?? 0) < 20) ||
+              (listingType === "all" && properties.length < 20 && (sellResponse?.items.length ?? 0) < 20)
+            }
             onClick={() => setPage((p) => p + 1)}
           >
             Next
@@ -573,10 +739,148 @@ export default function PropertiesPage() {
       >
         <DialogContent className="max-h-[90vh] overflow-y-auto max-w-[calc(100%-2rem)] sm:max-w-4xl">
           <DialogHeader>
-            <DialogTitle>Property Details</DialogTitle>
+            <DialogTitle>{viewListingType === "sell" ? "Sale Listing Details" : "Property Details"}</DialogTitle>
           </DialogHeader>
 
-          {detailLoading ? (
+          {viewListingType === "sell" ? (
+            sellDetailLoading ? (
+              <div className="flex h-48 items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-[#0b8be0]" />
+              </div>
+            ) : sellDetailError ? (
+              <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+                {getApiErrorMessage(sellDetailError)}
+              </div>
+            ) : sellPropertyDetail ? (
+              <div className="space-y-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <h2 className="text-lg font-semibold text-gray-900">{String(sellPropertyDetail.title ?? "Sale Listing")}</h2>
+                    <p className="text-xs text-gray-500">{String(sellPropertyDetail._id ?? viewPropertyId)}</p>
+                    <p className="mt-1 text-sm font-semibold text-gray-800">
+                      {formatCurrency(Number(getNestedValue(sellPropertyDetail, "pricing.expectedPrice") ?? sellPropertyDetail.expectedPrice ?? 0) || null)}
+                    </p>
+                  </div>
+                  <span className={`inline-flex w-fit items-center gap-1 rounded-full px-3 py-1 text-xs font-medium ${getStatusColor(viewStatus)}`}>
+                    {getStatusIcon(viewStatus)}{capitalize(viewStatus)}
+                  </span>
+                </div>
+
+                <section>
+                  <h3 className="mb-2 text-sm font-semibold text-gray-900">
+                    Photos ({Array.isArray(sellPropertyDetail.photos) ? sellPropertyDetail.photos.length : 0})
+                  </h3>
+                  {Array.isArray(sellPropertyDetail.photos) && sellPropertyDetail.photos.length > 0 ? (
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+                      {sellPropertyDetail.photos.map((photo: any, index: number) => {
+                        const photoUrl = typeof photo === "string" ? photo : photo?.url;
+                        if (!photoUrl) return null;
+                        return (
+                          <a key={photo?._id ?? index} href={photoUrl} target="_blank" rel="noreferrer" className="overflow-hidden rounded-lg border border-gray-200">
+                            <img src={photoUrl} alt="Sale property" className="h-28 w-full object-cover" />
+                          </a>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="rounded-lg border border-dashed border-gray-200 bg-gray-50 px-4 py-6 text-center text-sm text-gray-500">This listing has no photos.</p>
+                  )}
+                </section>
+
+                <div className="grid gap-4 md:grid-cols-2">
+                  <DetailSection title="Location">
+                    <DetailRow label="Locality" value={getNestedValue(sellPropertyDetail, "location.locality") ?? sellPropertyDetail.locality} />
+                    <DetailRow label="City" value={getNestedValue(sellPropertyDetail, "location.city") ?? sellPropertyDetail.city} />
+                    <DetailRow label="State" value={getNestedValue(sellPropertyDetail, "location.state") ?? sellPropertyDetail.state} />
+                    <DetailRow label="Address" value={getNestedValue(sellPropertyDetail, "location.address") ?? sellPropertyDetail.address} />
+                  </DetailSection>
+                  <DetailSection title="Listing Information">
+                    <DetailRow label="Category" value={sellPropertyDetail.propertyCategory} />
+                    <DetailRow label="Property Type" value={sellPropertyDetail.propertySubType} />
+                    <DetailRow label="Listing Type" value={sellPropertyDetail.listingType} />
+                    <DetailRow label="Listed On" value={formatDate(sellPropertyDetail.createdAt ?? sellPropertyDetail.submittedAt)} />
+                    <DetailRow label="Unique Views" value={sellPropertyDetail.viewCount ?? 0} />
+                    <DetailRow label="Availability" value={sellPropertyDetail.availabilityStatus} />
+                    <DetailRow label="Ownership" value={sellPropertyDetail.ownership} />
+                  </DetailSection>
+                  <DetailSection title="Property Specifications">
+                    <DetailRow label="Bedrooms" value={getNestedValue(sellPropertyDetail, "rooms.bedrooms")} />
+                    <DetailRow label="Bathrooms" value={getNestedValue(sellPropertyDetail, "rooms.bathrooms")} />
+                    <DetailRow label="Balconies" value={getNestedValue(sellPropertyDetail, "rooms.balconies")} />
+                    <DetailRow label="Carpet Area" value={[getNestedValue(sellPropertyDetail, "area.carpetArea"), getNestedValue(sellPropertyDetail, "area.unit")].filter(Boolean).join(" ") || undefined} />
+                    <DetailRow label="Floor" value={getNestedValue(sellPropertyDetail, "floor.floorNumber")} />
+                    <DetailRow label="Total Floors" value={getNestedValue(sellPropertyDetail, "floor.totalFloors")} />
+                    <DetailRow label="Facing" value={sellPropertyDetail.facing} />
+                    <DetailRow label="Furnishing" value={sellPropertyDetail.furnishing} />
+                    <DetailRow label="Property Age" value={sellPropertyDetail.propertyAge} />
+                  </DetailSection>
+                  <DetailSection title="Financial Details">
+                    <DetailRow label="Expected Price" value={formatCurrency(Number(getNestedValue(sellPropertyDetail, "pricing.expectedPrice") ?? sellPropertyDetail.expectedPrice ?? 0) || null)} />
+                    <DetailRow label="Monthly Maintenance" value={formatCurrency(getNestedValue(sellPropertyDetail, "pricing.maintenanceMonthly"))} />
+                    <DetailRow label="Negotiable" value={getNestedValue(sellPropertyDetail, "pricing.isNegotiable")} />
+                  </DetailSection>
+                  <DetailSection title="Owner">
+                    <DetailRow label="Name" value={sellPropertyDetail.user?.name ?? sellPropertyDetail.owner?.name} />
+                    <DetailRow label="Email" value={sellPropertyDetail.user?.email ?? sellPropertyDetail.owner?.email} />
+                    <DetailRow label="Phone" value={sellPropertyDetail.user?.phone ?? sellPropertyDetail.owner?.phone} />
+                    <DetailRow label="Role" value={capitalize(sellPropertyDetail.user?.role ?? sellPropertyDetail.owner?.role)} />
+                  </DetailSection>
+                  {(sellPropertyDetail.description || sellPropertyDetail.comments || (Array.isArray(sellPropertyDetail.amenities) && sellPropertyDetail.amenities.length > 0)) && (
+                    <DetailSection title="Additional Information">
+                      <DetailRow label="Description" value={sellPropertyDetail.description} />
+                      <DetailRow label="Amenities" value={Array.isArray(sellPropertyDetail.amenities) ? sellPropertyDetail.amenities.map((item: any) => typeof item === "string" ? item : item?.title ?? item?.name).filter(Boolean).join(", ") : undefined} />
+                      <DetailRow label="Admin Comments" value={sellPropertyDetail.comments} />
+                    </DetailSection>
+                  )}
+                </div>
+
+                <section className="rounded-lg border border-blue-200 bg-blue-50 p-4">
+                  <h3 className="mb-3 text-sm font-semibold text-gray-900">Sale Listing Moderation</h3>
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" disabled={updateSellStatusState.isLoading || viewStatus === "approved"} className="bg-green-600 hover:bg-green-700" onClick={() => void handleViewStatusUpdate("approved")}><CheckCircle className="mr-2 h-4 w-4" />Approve</Button>
+                      <Button size="sm" variant="outline" disabled={updateSellStatusState.isLoading || viewStatus === "rejected"} onClick={() => void handleViewStatusUpdate("rejected")}><XCircle className="mr-2 h-4 w-4" />Reject</Button>
+                      <Button size="sm" variant="outline" disabled={updateSellStatusState.isLoading || viewStatus === "hold"} onClick={() => void handleViewStatusUpdate("hold")}><AlertCircle className="mr-2 h-4 w-4" />Hold</Button>
+                      {viewStatus !== "closed" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-red-600 hover:text-red-700"
+                          disabled={closeSellState.isLoading}
+                          onClick={() =>
+                            handleOpenClose({
+                              _id: String(sellPropertyDetail._id ?? viewPropertyId),
+                              title: String(sellPropertyDetail.title ?? "Sale Listing"),
+                            }, "sell")
+                          }
+                        >
+                          <Ban className="mr-2 h-4 w-4" />
+                          Close Sale Listing
+                        </Button>
+                      )}
+                    </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-medium">Status</label>
+                      <Select value={viewStatus} onValueChange={(value) => setViewStatus(value as PropertyStatus)}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>{PROPERTY_STATUSES.map((status) => <SelectItem key={status} value={status}>{status.charAt(0).toUpperCase() + status.slice(1)}</SelectItem>)}</SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <label className="mb-2 block text-sm font-medium">Admin Comments</label>
+                      <Textarea value={viewComments} onChange={(event) => setViewComments(event.target.value)} placeholder="Add a moderation comment..." rows={3} />
+                    </div>
+                    <DialogFooter className="px-0 pb-0">
+                      <Button variant="outline" onClick={closeViewModal}>Close</Button>
+                      <Button disabled={updateSellStatusState.isLoading} onClick={() => void handleViewStatusUpdate()}>
+                        {updateSellStatusState.isLoading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Updating...</> : "Update Status"}
+                      </Button>
+                    </DialogFooter>
+                  </div>
+                </section>
+              </div>
+            ) : null
+          ) : detailLoading ? (
             <div className="flex h-48 items-center justify-center">
               <Loader2 className="h-8 w-8 animate-spin text-[#0b8be0]" />
             </div>
@@ -834,7 +1138,7 @@ export default function PropertiesPage() {
                           handleOpenClose({
                             _id: propertyDetail._id,
                             title: buildPropertyTitle(propertyDetail),
-                          })
+                          }, "rental")
                         }
                       >
                         <Ban className="mr-2 h-4 w-4" />
@@ -932,7 +1236,13 @@ export default function PropertiesPage() {
         open={statusModal.isOpen}
         onOpenChange={(open) => {
           if (!open) {
-            setStatusModal({ isOpen: false, property: null, status: "pending", comments: "" });
+            setStatusModal({
+  isOpen: false,
+  property: null,
+  kind: "rental",
+  status: "pending",
+  comments: "",
+});
           }
         }}
       >
@@ -983,7 +1293,13 @@ export default function PropertiesPage() {
                 <Button
                   variant="outline"
                   onClick={() =>
-                    setStatusModal({ isOpen: false, property: null, status: "pending", comments: "" })
+                    setStatusModal({
+  isOpen: false,
+  property: null,
+  kind: "rental",
+  status: "pending",
+  comments: "",
+})
                   }
                 >
                   Cancel
@@ -1012,7 +1328,7 @@ export default function PropertiesPage() {
       >
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Why are you closing this property?</DialogTitle>
+            <DialogTitle>{closeModal.kind === "sell" ? "Why are you closing this sale listing?" : "Why are you closing this property?"}</DialogTitle>
           </DialogHeader>
 
           {closeModal.property && (
@@ -1020,7 +1336,7 @@ export default function PropertiesPage() {
               <p className="text-sm font-medium text-gray-900">{closeModal.property.title}</p>
 
               <div className="space-y-2">
-                {PROPERTY_CLOSE_REASONS.map((option) => (
+                {(closeModal.kind === "sell" ? SELL_CLOSE_REASONS : PROPERTY_CLOSE_REASONS).map((option) => (
                   <label
                     key={option.value}
                     className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors ${
@@ -1043,20 +1359,19 @@ export default function PropertiesPage() {
               </div>
 
               <p className="text-xs text-gray-500">
-                The listing is removed from active listings but kept on record. It still counts
-                toward the owner&apos;s listing limit — closing does not restore a free listing.
+                The listing is removed from active listings but kept on record. Closing does not delete the listing.
               </p>
 
               <DialogFooter>
-                <Button variant="outline" onClick={resetCloseModal} disabled={closeState.isLoading}>
+                <Button variant="outline" onClick={resetCloseModal} disabled={closeState.isLoading || closeSellState.isLoading}>
                   Cancel
                 </Button>
                 <Button
                   variant="destructive"
                   onClick={() => void handleConfirmClose()}
-                  disabled={!closeModal.reason || closeState.isLoading}
+                  disabled={!closeModal.reason || closeState.isLoading || closeSellState.isLoading}
                 >
-                  {closeState.isLoading ? (
+                  {closeState.isLoading || closeSellState.isLoading ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                       Closing...
